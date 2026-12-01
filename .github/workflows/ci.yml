@@ -78,8 +78,8 @@ jobs:
             exit 1
           fi
 
-          HASH=$(printf '\%s' "$URL" | sha256sum | cut -d' ' -f1)
-          echo "📦 Joomla ${{ matrix.joomla-version }} URL:$URL"
+          HASH=$(printf '%s' "$URL" | sha256sum | cut -d' ' -f1)
+          echo "📦 Joomla ${{ matrix.joomla-version }} URL: $URL"
           {
             echo "url=$URL"
             echo "url_hash=$HASH"
@@ -250,4 +250,55 @@ jobs:
             --admin-email=admin@example.org \
             --admin-username=ci-admin \
             --admin-user="jane doe" \
-            --admin-password=joomla-17082005
+            --admin-password=joomla-17082005 \
+            --db-type="${{ matrix.db-type }}" \
+            --db-host="${{ matrix.db-host }}" \
+            --db-name=test_joomla \
+            --db-pass="${{ matrix.db-pass }}" \
+            --db-user="${{ matrix.db-user }}" \
+            --db-encryption=0 \
+            --db-prefix="${{ matrix.db-prefix }}"
+
+          php cli/joomla.php config:set mailer=smtp smtphost=mailpit smtpport=1025 smtpauth=0
+          php cli/joomla.php extension:install --path="$TARGET_DIR/pkg-weblinks-current.zip"
+          mkdir -p tmp/api_rate_limit tmp/plg_system_ratelimit
+          chown -R www-data:www-data "$TARGET_DIR"
+          chmod -R 777 "$TARGET_DIR"
+
+          echo "=== Test Environment ==="
+          php cli/joomla.php --version | head -1
+          php -v | head -1
+          if [ "${{ matrix.db }}" = "pgsql" ]; then
+            psql -h "${{ matrix.db-host }}" -U "${{ matrix.db-user }}" -d test_joomla -t -c 'SELECT version();' | head -1 | xargs
+          else
+            mysql -h "${{ matrix.db-host }}" -u "${{ matrix.db-user }}" -p"${{ matrix.db-pass }}" --skip-ssl -e 'SELECT VERSION();' -s -N
+          fi
+          echo "======================="
+
+      - name: Run Standard Cypress System Tests
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          npx cypress run \
+            --browser=chrome \
+            --e2e \
+            --config video=false,excludeSpecPattern="tests/cypress/integration/administrator/components/com_weblinks/extension_update.cy.*",baseUrl="http://localhost/${{ matrix.db }}" \
+            --expose mailpitUrl=http://mailpit:8025,cmsPath="/tests/www/${{ matrix.db }}",db_type="${{ matrix.db-type }}",db_host="${{ matrix.db-host }}",db_name=test_joomla,db_user="${{ matrix.db-user }}",db_password="${{ matrix.db-pass }}",db_prefix="${{ matrix.db-prefix }}",logFile=/var/log/apache2/error.log
+
+      - name: Run Extension Upgrade System Test
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          npx cypress run \
+            --browser=chrome \
+            --e2e \
+            --spec "tests/cypress/integration/administrator/components/com_weblinks/extension_update.cy.js" \
+            --config video=false --expose mailpitUrl=http://mailpit:8025,cmsPath="/tests/www/${{ matrix.db }}",db_type="${{ matrix.db-type }}",db_host="${{ matrix.db-host }}",db_name=test_joomla,db_user="${{ matrix.db-user }}",db_password="${{ matrix.db-pass }}",db_prefix="${{ matrix.db-prefix }}",logFile=/var/log/apache2/error.log --config baseUrl="http://localhost/${{ matrix.db }}"
+
+      - name: Upload Screenshots on Failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-j${{ matrix.joomla-version }}-${{ matrix.db }}-php${{ matrix.php-version }}
+          path: tests/cypress/output/screenshots
+          retention-days: 7
