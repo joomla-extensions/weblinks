@@ -172,12 +172,36 @@ jobs:
             db: mariadb
             mariadb-image: mariadb:10.6
         exclude:
+          # Base PHP/Joomla exclusions
           - joomla-version: '5.4'
             php-version: '8.5'
           - joomla-version: '6.2'
             php-version: '8.2'
           - joomla-version: '6.3'
             php-version: '8.2'
+
+          # MariaDB once per Joomla branch on specified PHP versions:
+          # - Joomla 5.4: PHP 8.2 only
+          - joomla-version: '5.4'
+            db: mariadb
+            php-version: '8.3'
+          - joomla-version: '5.4'
+            db: mariadb
+            php-version: '8.4'
+          # - Joomla 6.2: PHP 8.4 only
+          - joomla-version: '6.2'
+            db: mariadb
+            php-version: '8.3'
+          - joomla-version: '6.2'
+            db: mariadb
+            php-version: '8.5'
+          # - Joomla 6.3: PHP 8.5 only
+          - joomla-version: '6.3'
+            db: mariadb
+            php-version: '8.3'
+          - joomla-version: '6.3'
+            db: mariadb
+            php-version: '8.4'
 
     container:
       image: joomlaprojects/docker-images:cypress${{ matrix.php-version }}
