@@ -54,7 +54,7 @@ final class WeblinksCommand extends AbstractCommand
             ->addOption(
                 'file',
                 'f',
-                InputOption::VALUE_OPTIONAL,
+                InputOption::VALUE_REQUIRED,
                 'Target absolute pathway for the CSV data asset file.',
                 JPATH_ROOT . '/tmp/weblinks_export.csv'
             );
@@ -120,8 +120,9 @@ final class WeblinksCommand extends AbstractCommand
 
         // Verify or create pathing directory validity
         $directory = \dirname($filePath);
-        if (!is_dir($directory)) {
-            mkdir($directory, 0755, true);
+        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
+            $io->error('Unable to create the target directory: ' . $directory);
+            return Command::FAILURE;
         }
 
         // Open file pointer for writing
@@ -227,10 +228,12 @@ final class WeblinksCommand extends AbstractCommand
 
         // FIXED: Explicitly passed default length, separator, enclosure, and escape character
         while (($row = fgetcsv($fileHandle, 0, ',', '"', '\\')) !== false) {
-            $data = array_combine($headers, $row);
-            if (!$data) {
+            // Skip empty lines and rows that don't match the header
+            if (\count($row) !== \count($headers)) {
                 continue;
             }
+
+            $data = array_combine($headers, $row);
 
             $id                = !empty($data['id']) ? (int)$data['id'] : null;
             $title             = $data['title'] ?? 'Untitled Link';
