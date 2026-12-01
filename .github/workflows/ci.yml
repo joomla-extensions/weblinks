@@ -1,85 +1,168 @@
+
 name: CI Weblinks
 
 on:
   push:
-    branches: [ main, 5.x-dev ]
+    branches: [main, 5.x-dev]
   pull_request:
-    branches: [ main, 5.x-dev ]
+    branches: [main, 5.x-dev]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
+
+  # ---------------------------------------------------------
+  # Composer validation
+  # ---------------------------------------------------------
   composer:
+    name: Composer validation
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
     container:
       image: joomlaprojects/docker-images:php8.5
+
     steps:
       - uses: actions/checkout@v6
+
+      - name: Validate composer.json and composer.lock
+        run: composer validate --strict
+
+
+  # ---------------------------------------------------------
+  # PHPCS
+  # ---------------------------------------------------------
+  phpcs:
+    name: PHPCS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    container:
+      image: joomlaprojects/docker-images:php8.5
+
+    env:
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
+
+    steps:
+      - uses: actions/checkout@v6
+
       - uses: ./.github/actions/setup-dependencies
 
-  phpcs:
-    runs-on: ubuntu-latest
-    needs: composer
-    container:
-      image: joomlaprojects/docker-images:php8.5
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-dependencies
       - name: Run PHP CS Fixer and PHPCS
         run: |
           ./vendor/bin/php-cs-fixer fix -vvv --dry-run --diff
           ./vendor/bin/phpcs --extensions=php -p --standard=ruleset.xml src/
 
+
+  # ---------------------------------------------------------
+  # NPM dependencies
+  # ---------------------------------------------------------
   npm:
+    name: NPM dependencies
     runs-on: ubuntu-latest
-    needs: phpcs
+    timeout-minutes: 15
+
     container:
       image: joomlaprojects/docker-images:php8.5
+
+    env:
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
+
     steps:
       - uses: actions/checkout@v6
+
       - uses: ./.github/actions/setup-dependencies
         with:
           npm-cache: 'true'
 
-  prepare_tests:
+
+  # ---------------------------------------------------------
+  # Build extension ONCE
+  # ---------------------------------------------------------
+  build-extension:
+    name: Build Weblinks
     runs-on: ubuntu-latest
-    needs: npm
+    timeout-minutes: 20
+
+    container:
+      image: joomlaprojects/docker-images:php8.5
+
+    env:
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/setup-dependencies
+        with:
+          npm-cache: 'true'
+
+      - name: Build Extension Package
+        run: |
+          vendor/bin/robo build
+
+          if [ ! -f dist/pkg-weblinks-current.zip ]; then
+            echo "::error::Weblinks package was not generated."
+            exit 1
+          fi
+
+          unzip -t dist/pkg-weblinks-current.zip
+
+      - name: Upload Weblinks Package
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-weblinks
+          path: dist/
+          retention-days: 5
+
+
+  # ---------------------------------------------------------
+  # Prepare Joomla versions
+  # Download and cache Joomla only.
+  # ---------------------------------------------------------
+  prepare_tests:
+    name: Prepare Joomla ${{ matrix.joomla-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     strategy:
       fail-fast: false
       matrix:
         joomla-version: ['5.4', '6.2', '6.3']
-    container:
-      image: joomlaprojects/docker-images:cypress8.5
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-dependencies
-        with:
-          npm-cache: 'true'
-      - uses: ./.github/actions/setup-cypress
 
+    steps:
       - name: Determine Package URL for Joomla ${{ matrix.joomla-version }}
         id: joomla-info
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          command -v jq >/dev/null 2>&1 || (apt-get update && apt-get install -y --no-install-recommends jq)
+          command -v jq >/dev/null 2>&1 || (
+            sudo apt-get update &&
+            sudo apt-get install -y --no-install-recommends jq
+          )
+
           URL=$(curl -fsSL \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/joomla/joomla-cms/releases?per_page=30" | \
-            jq -r '.[] | .assets[]? | .browser_download_url' | \
-            grep -E "Joomla_${{ matrix.joomla-version }}\.[0-9]+-.*Full_Package\.zip" | \
+            "https://api.github.com/repos/joomla/joomla-cms/releases?per_page=30" |
+            jq -r '.[] | .assets[]? | .browser_download_url' |
+            grep -E "Joomla_${{ matrix.joomla-version }}\.[0-9]+-.*Full_Package\.zip" |
             head -1)
 
           if [ -z "$URL" ]; then
-            echo "::error::Could not find URL for version ${{ matrix.joomla-version }} in joomla/joomla-cms releases."
+            echo "::error::Could not find Joomla ${{ matrix.joomla-version }} package."
             exit 1
           fi
 
           HASH=$(printf '%s' "$URL" | sha256sum | cut -d' ' -f1)
-          echo "📦 Joomla ${{ matrix.joomla-version }} URL: $URL"
+
+          echo "Joomla package: $URL"
+
           {
             echo "url=$URL"
             echo "url_hash=$HASH"
@@ -95,48 +178,92 @@ jobs:
       - name: Download and Verify Joomla ${{ matrix.joomla-version }}
         run: |
           if [ "${{ steps.cache-joomla.outputs.cache-hit }}" != "true" ]; then
-            echo "⬇️ Downloading from: ${{ steps.joomla-info.outputs.url }}"
+            echo "Downloading Joomla from: ${{ steps.joomla-info.outputs.url }}"
             curl -LfsS "${{ steps.joomla-info.outputs.url }}" -o joomla.zip
           fi
+
+          if [ ! -s joomla.zip ]; then
+            echo "::error::Joomla archive is missing or empty."
+            exit 1
+          fi
+
           unzip -t joomla.zip >/dev/null
 
-      - name: Build Extension Package
-        run: vendor/bin/robo build
-
-      - name: Upload Build Artifacts
+      - name: Upload Joomla Archive
         uses: actions/upload-artifact@v7
         with:
-          name: build-artifacts-j${{ matrix.joomla-version }}
-          path: |
-            dist/
-            joomla.zip
+          name: joomla-core-j${{ matrix.joomla-version }}
+          path: joomla.zip
           retention-days: 5
 
+
+  # ---------------------------------------------------------
+  # PHPStan
+  # Keep the Joomla matrix because phpstan.neon scans Joomla.
+  # ---------------------------------------------------------
   phpstan:
+    name: PHPStan Joomla ${{ matrix.joomla-version }}
     runs-on: ubuntu-latest
-    needs: phpcs
+    timeout-minutes: 20
+
+    needs: prepare_tests
+
     strategy:
       fail-fast: false
       matrix:
         joomla-version: ['5.4', '6.2', '6.3']
+
     container:
       image: joomlaprojects/docker-images:php8.5
+
+    env:
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
+
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-dependencies
+
+      - name: Download Joomla Archive
+        uses: actions/download-artifact@v8
+        with:
+          name: joomla-core-j${{ matrix.joomla-version }}
+          path: artifacts/joomla
+
+      - name: Install Composer Dependencies
+        uses: ./.github/actions/setup-dependencies
+
+      - name: Extract Joomla
+        run: unzip -q artifacts/joomla/joomla.zip -d joomla
+
       - name: Run PHPStan
         continue-on-error: true
-        run: ./vendor/bin/phpstan analyse src --level=5 --no-progress --no-interaction
+        run: |
+          ./vendor/bin/phpstan analyse src \
+            --level=5 \
+            --no-progress \
+            --no-interaction
 
+
+  # ---------------------------------------------------------
+  # Cypress System Tests
+  # ---------------------------------------------------------
   system-tests:
+    name: Joomla ${{ matrix.joomla-version }} / PHP ${{ matrix.php-version }} / ${{ matrix.db }}
+
     runs-on: ubuntu-latest
-    needs: [prepare_tests, phpstan]
+    timeout-minutes: 45
+
+    needs:
+      - build-extension
+      - prepare_tests
+
     strategy:
       fail-fast: false
+
       matrix:
         joomla-version: ['5.4', '6.2', '6.3']
         php-version: ['8.2', '8.3', '8.4', '8.5']
         db: [mysql, mariadb, pgsql]
+
         include:
           - db: mysql
             db-type: mysqli
@@ -148,6 +275,7 @@ jobs:
             mysql-image: mysql:8.0
             mariadb-image: alpine:3.20
             postgres-image: alpine:3.20
+
           - db: mariadb
             db-type: mysqli
             db-host: mariadb
@@ -158,6 +286,7 @@ jobs:
             mysql-image: alpine:3.20
             mariadb-image: mariadb:10.4
             postgres-image: alpine:3.20
+
           - db: pgsql
             db-type: pgsql
             db-host: postgres
@@ -168,43 +297,57 @@ jobs:
             mysql-image: alpine:3.20
             mariadb-image: alpine:3.20
             postgres-image: postgres:12-alpine
+
+          # Joomla 6.2 uses MariaDB 10.6
           - joomla-version: '6.2'
             db: mariadb
             mariadb-image: mariadb:10.6
+
         exclude:
           # Base PHP/Joomla exclusions
           - joomla-version: '5.4'
             php-version: '8.5'
+
           - joomla-version: '6.2'
             php-version: '8.2'
+
           - joomla-version: '6.3'
             php-version: '8.2'
 
-          # MariaDB once per Joomla branch on specified PHP versions:
-          # - Joomla 5.4: PHP 8.2 only
+          # MariaDB once per Joomla branch on specified PHP versions
+
+          # Joomla 5.4: PHP 8.2 only
           - joomla-version: '5.4'
             db: mariadb
             php-version: '8.3'
+
           - joomla-version: '5.4'
             db: mariadb
             php-version: '8.4'
-          # - Joomla 6.2: PHP 8.4 only
+
+          # Joomla 6.2: PHP 8.4 only
           - joomla-version: '6.2'
             db: mariadb
             php-version: '8.3'
+
           - joomla-version: '6.2'
             db: mariadb
             php-version: '8.5'
-          # - Joomla 6.3: PHP 8.5 only
+
+          # Joomla 6.3: PHP 8.5 only
           - joomla-version: '6.3'
             db: mariadb
             php-version: '8.3'
+
           - joomla-version: '6.3'
             db: mariadb
             php-version: '8.4'
 
     container:
       image: joomlaprojects/docker-images:cypress${{ matrix.php-version }}
+
+    env:
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
 
     services:
       mysql:
@@ -214,6 +357,7 @@ jobs:
           MYSQL_USER: joomla_ut
           MYSQL_PASSWORD: joomla_ut
           MYSQL_DATABASE: test_joomla
+
       mariadb:
         image: ${{ matrix.mariadb-image }}
         env:
@@ -221,12 +365,14 @@ jobs:
           MARIADB_USER: joomla_ut
           MARIADB_PASSWORD: joomla_ut
           MARIADB_DATABASE: test_joomla
+
       postgres:
         image: ${{ matrix.postgres-image }}
         env:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: root
           POSTGRES_DB: test_joomla
+
       mailpit:
         image: axllent/mailpit:latest
         ports:
@@ -235,32 +381,79 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
-      - name: Download Build Artifacts
+
+      # Download the package built once.
+      - name: Download Weblinks Package
         uses: actions/download-artifact@v8
         with:
-          name: build-artifacts-j${{ matrix.joomla-version }}
+          name: build-weblinks
+          path: dist
+
+      # Download the Joomla version for this matrix job.
+      - name: Download Joomla Archive
+        uses: actions/download-artifact@v8
+        with:
+          name: joomla-core-j${{ matrix.joomla-version }}
+          path: artifacts/joomla
+
       - uses: ./.github/actions/setup-dependencies
         with:
           npm-cache: 'true'
+
       - uses: ./.github/actions/setup-cypress
 
+      # -----------------------------------------------------
+      # Setup Joomla
+      # -----------------------------------------------------
       - name: Setup Joomla Environment for ${{ matrix.db }}
         run: |
           set -e
-          apt-get update && apt-get install -y --no-install-recommends ${{ matrix.client-pkg }}
 
-          if [ "${{ matrix.db }}" = "mysql" ]; then
-            mysql -h "${{ matrix.db-host }}" -u root -proot --skip-ssl -e \
-              "ALTER USER 'joomla_ut'@'%' IDENTIFIED WITH mysql_native_password BY 'joomla_ut'; FLUSH PRIVILEGES;"
+          apt-get update
+          apt-get install -y --no-install-recommends ${{ matrix.client-pkg }}
+
+          DB_HOST="${{ matrix.db-host }}"
+          DB_USER="${{ matrix.db-user }}"
+          DB_PASS="${{ matrix.db-pass }}"
+
+          # Wait for the selected database to be ready.
+          if [ "${{ matrix.db }}" = "pgsql" ]; then
+            for i in $(seq 1 30); do
+              if pg_isready -h "$DB_HOST" -U "$DB_USER" -d test_joomla; then
+                break
+              fi
+              sleep 2
+            done
+
+            pg_isready -h "$DB_HOST" -U "$DB_USER" -d test_joomla
+          else
+            for i in $(seq 1 30); do
+              if mysqladmin ping -h "$DB_HOST" -uroot -proot --skip-ssl --silent; then
+                break
+              fi
+              sleep 2
+            done
+
+            mysqladmin ping -h "$DB_HOST" -uroot -proot --skip-ssl
+
+            if [ "${{ matrix.db }}" = "mysql" ]; then
+              mysql -h "$DB_HOST" -u root -proot --skip-ssl -e \
+                "ALTER USER 'joomla_ut'@'%' IDENTIFIED WITH mysql_native_password BY 'joomla_ut'; FLUSH PRIVILEGES;"
+            fi
           fi
 
           TARGET_DIR="/tests/www/${{ matrix.db }}"
+
           mkdir -p "$TARGET_DIR"
-          unzip -q joomla.zip -d "$TARGET_DIR"
+
+          unzip -q artifacts/joomla/joomla.zip -d "$TARGET_DIR"
+
           cp dist/pkg-weblinks-current.zip "$TARGET_DIR/"
 
           cd "$TARGET_DIR"
+
           apache2ctl -D FOREGROUND &
+
           for i in $(seq 1 30); do
             if curl -sf "http://localhost/${{ matrix.db }}/" >/dev/null 2>&1; then
               break
@@ -276,48 +469,79 @@ jobs:
             --admin-user="jane doe" \
             --admin-password=joomla-17082005 \
             --db-type="${{ matrix.db-type }}" \
-            --db-host="${{ matrix.db-host }}" \
+            --db-host="$DB_HOST" \
             --db-name=test_joomla \
-            --db-pass="${{ matrix.db-pass }}" \
-            --db-user="${{ matrix.db-user }}" \
+            --db-pass="$DB_PASS" \
+            --db-user="$DB_USER" \
             --db-encryption=0 \
             --db-prefix="${{ matrix.db-prefix }}"
 
-          php cli/joomla.php config:set mailer=smtp smtphost=mailpit smtpport=1025 smtpauth=0
-          php cli/joomla.php extension:install --path="$TARGET_DIR/pkg-weblinks-current.zip"
+          # Configure Mailpit.
+          php cli/joomla.php config:set \
+            mailer=smtp \
+            smtphost=mailpit \
+            smtpport=1025 \
+            smtpauth=0
+
+          # Install Weblinks.
+          php cli/joomla.php extension:install \
+            --path="$TARGET_DIR/pkg-weblinks-current.zip"
+
           mkdir -p tmp/api_rate_limit tmp/plg_system_ratelimit
+
           chown -R www-data:www-data "$TARGET_DIR"
           chmod -R 777 "$TARGET_DIR"
 
           echo "=== Test Environment ==="
           php cli/joomla.php --version | head -1
           php -v | head -1
+
           if [ "${{ matrix.db }}" = "pgsql" ]; then
-            psql -h "${{ matrix.db-host }}" -U "${{ matrix.db-user }}" -d test_joomla -t -c 'SELECT version();' | head -1 | xargs
+            PGPASSWORD="$DB_PASS" psql \
+              -h "$DB_HOST" \
+              -U "$DB_USER" \
+              -d test_joomla \
+              -t -c 'SELECT version();' | head -1 | xargs
           else
-            mysql -h "${{ matrix.db-host }}" -u "${{ matrix.db-user }}" -p"${{ matrix.db-pass }}" --skip-ssl -e 'SELECT VERSION();' -s -N
+            mysql \
+              -h "$DB_HOST" \
+              -u "$DB_USER" \
+              -p"$DB_PASS" \
+              --skip-ssl \
+              -e 'SELECT VERSION();' -s -N
           fi
+
           echo "======================="
 
+      # -----------------------------------------------------
+      # Standard Cypress tests
+      # -----------------------------------------------------
       - name: Run Standard Cypress System Tests
         run: |
           cd "$GITHUB_WORKSPACE"
+
           npx cypress run \
             --browser=chrome \
             --e2e \
             --config video=false,excludeSpecPattern="tests/cypress/integration/administrator/components/com_weblinks/extension_update.cy.*",baseUrl="http://localhost/${{ matrix.db }}" \
             --expose mailpitUrl=http://mailpit:8025,cmsPath="/tests/www/${{ matrix.db }}",db_type="${{ matrix.db-type }}",db_host="${{ matrix.db-host }}",db_name=test_joomla,db_user="${{ matrix.db-user }}",db_password="${{ matrix.db-pass }}",db_prefix="${{ matrix.db-prefix }}",logFile=/var/log/apache2/error.log
 
+      # -----------------------------------------------------
+      # Extension upgrade test
+      # -----------------------------------------------------
       - name: Run Extension Upgrade System Test
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd "$GITHUB_WORKSPACE"
+
           npx cypress run \
             --browser=chrome \
             --e2e \
             --spec "tests/cypress/integration/administrator/components/com_weblinks/extension_update.cy.js" \
-            --config video=false --expose mailpitUrl=http://mailpit:8025,cmsPath="/tests/www/${{ matrix.db }}",db_type="${{ matrix.db-type }}",db_host="${{ matrix.db-host }}",db_name=test_joomla,db_user="${{ matrix.db-user }}",db_password="${{ matrix.db-pass }}",db_prefix="${{ matrix.db-prefix }}",logFile=/var/log/apache2/error.log --config baseUrl="http://localhost/${{ matrix.db }}"
+            --config video=false \
+            --expose mailpitUrl=http://mailpit:8025,cmsPath="/tests/www/${{ matrix.db }}",db_type="${{ matrix.db-type }}",db_host="${{ matrix.db-host }}",db_name=test_joomla,db_user="${{ matrix.db-user }}",db_password="${{ matrix.db-pass }}",db_prefix="${{ matrix.db-prefix }}",logFile=/var/log/apache2/error.log \
+            --config baseUrl="http://localhost/${{ matrix.db }}"
 
       - name: Upload Screenshots on Failure
         if: failure()
@@ -325,4 +549,5 @@ jobs:
         with:
           name: screenshots-j${{ matrix.joomla-version }}-${{ matrix.db }}-php${{ matrix.php-version }}
           path: tests/cypress/output/screenshots
-          retention-days: 7
+          if-no-files-found: ignore
+          retention-days: 5
