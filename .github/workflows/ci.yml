@@ -104,7 +104,7 @@ jobs:
         run: vendor/bin/robo build
 
       - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v8
+        uses: actions/upload-artifact@v7
         with:
           name: build-artifacts-j${{ matrix.joomla-version }}
           path: |
