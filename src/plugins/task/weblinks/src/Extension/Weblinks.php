@@ -11,7 +11,6 @@
 namespace Joomla\Plugin\Task\Weblinks\Extension;
 
 use Joomla\CMS\Access\Access;
-use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\Mail\Exception\MailDisabledException;
 use Joomla\CMS\Mail\MailTemplate;
 use Joomla\CMS\Plugin\CMSPlugin;
@@ -42,29 +41,12 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
     use TaskPluginTrait;
 
     /**
-     * Application object
-     *
-     * @var CMSApplication
-     * @since __DEPLOY_VERSION__
-     */
-    protected $app;
-
-    /**
      * Auto-load plugin language files
      *
      * @var boolean
      * @since __DEPLOY_VERSION__
      */
     protected $autoloadLanguage = true;
-
-    /**
-     * Time limit for the current task session (seconds).
-     * Must be lower than PHP's max_execution_time.
-     *
-     * @var int
-     * @since __DEPLOY_VERSION__
-     */
-    private $timeLimit;
 
     /**
      * Snapshot key used in task parameters
@@ -376,7 +358,7 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
                 $mailer->addRecipient($superUser->email);
                 $mailer->addTemplateData($substitutions);
                 $mailer->send();
-            } catch (MailDisabledException | phpMailerException $exception) {
+            } catch (MailDisabledException | phpMailerException | \Exception $exception) {
                 $this->logTask($exception->getMessage(), 'error');
             }
         }
@@ -401,7 +383,7 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
             $table     = new Asset($db);
             $rootId    = $table->getRootId();
             $rules     = Access::getAssetRules($rootId)->getData();
-            $rawGroups = $rules['core.admin']->getData() ?? [];
+            $rawGroups = isset($rules['core.admin']) ? $rules['core.admin']->getData() : [];
 
             $groups = array_keys(array_filter($rawGroups));
 
