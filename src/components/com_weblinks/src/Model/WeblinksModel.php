@@ -153,7 +153,7 @@ class WeblinksModel extends ListModel
     {
         // Create a new query object.
         $db    = $this->getDatabase();
-        $query = $db->getQuery(true);
+        $query = $db->createQuery();
         $user  = $this->getCurrentUser();
 
         // Select the required fields from the table.
@@ -237,7 +237,7 @@ class WeblinksModel extends ListModel
                 $query->where($db->quoteName('a.id') . ' = :id')
                     ->bind(':id', $search, ParameterType::INTEGER);
             } else {
-                $search = '%' . str_replace(' ', '%', $db->escape(trim($search), true) . '%');
+                $search = '%' . str_replace(' ', '%', trim($search)) . '%';
                 $query->where('(' . $db->quoteName('a.title') . ' LIKE :title OR ' . $db->quoteName('a.alias') . ' LIKE :alias)')
                     ->bind(':title', $search)
                     ->bind(':alias', $search);
@@ -265,8 +265,8 @@ class WeblinksModel extends ListModel
         }
 
         // Add the list ordering clause.
-        $orderCol  = $this->state->get('list.ordering', 'a.title');
-        $orderDirn = $this->state->get('list.direction', 'ASC');
+        $orderCol  = $this->getState('list.ordering', 'a.title');
+        $orderDirn = $this->getState('list.direction', 'ASC');
 
         if ($orderCol == 'a.ordering' || $orderCol == 'category_title') {
             $orderCol = 'c.title ' . $orderDirn . ', a.ordering';

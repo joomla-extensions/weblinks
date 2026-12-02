@@ -162,7 +162,7 @@ class WeblinkModel extends AdminModel
 
             // Prime some default values.
             if ($this->getState('weblink.id') == 0) {
-                $data->set('catid', $app->getInput()->get('catid', $app->getUserState('com_weblinks.weblinks.filter.category_id'), 'int'));
+                $data->catid = $app->getInput()->get('catid', $app->getUserState('com_weblinks.weblinks.filter.category_id'), 'int');
             }
         }
 
@@ -243,7 +243,7 @@ class WeblinkModel extends AdminModel
             // Set ordering to the last item if not set
             if (empty($table->ordering)) {
                 $db    = $this->getDatabase();
-                $query = $db->getQuery(true)
+                $query = $db->createQuery()
                     ->select('MAX(ordering)')
                     ->from($db->quoteName('#__weblinks'));
 
@@ -251,15 +251,15 @@ class WeblinkModel extends AdminModel
                 $max = $db->loadResult();
 
                 $table->ordering = $max + 1;
-            } else {
-                // Set the values
-                $table->modified    = $date->toSql();
-                $table->modified_by = $user->id;
             }
+        } else {
+            // Set the values
+            $table->modified    = $date->toSql();
+            $table->modified_by = $user->id;
         }
 
         // Increment the weblink version number.
-        (int) str_increment($table->version);
+        $table->version++;
     }
 
     /**
@@ -274,7 +274,7 @@ class WeblinkModel extends AdminModel
     protected function getReorderConditions($table)
     {
         $condition   = [];
-        $condition[] = 'catid = ' . (int) $table->catid;
+        $condition[] = $this->getDatabase()->quoteName('catid') . ' = ' . (int) $table->catid;
 
         return $condition;
     }
@@ -388,7 +388,7 @@ class WeblinkModel extends AdminModel
                     $field->addAttribute('new', 'true');
                     $field->addAttribute('edit', 'true');
                     $field->addAttribute('clear', 'true');
-                    $field->addAttribute('addfieldprefix', 'Joomla\\Component\\Weblinks\\Site\\Field');
+                    $field->addAttribute('addfieldprefix', 'Joomla\\Component\\Weblinks\\Administrator\\Field');
                 }
 
                 $form->load($addform, false);

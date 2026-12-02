@@ -12,6 +12,7 @@ namespace Joomla\Component\Weblinks\Site\View\Weblink;
 
 use Joomla\CMS\Event\Content;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Helper\TagsHelper;
 use Joomla\CMS\MVC\View\GenericDataException;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Plugin\PluginHelper;
@@ -71,6 +72,10 @@ class HtmlView extends BaseHtmlView
         $this->state  = $model->getState();
         $this->params = $this->state->get('params');
 
+        if ($this->item === false) {
+            throw new \Exception(Text::_('COM_WEBLINKS_ERROR_WEBLINK_NOT_FOUND'), 404);
+        }
+
         $errors = $model->getErrors();
 
         if (\count($errors) > 0) {
@@ -85,6 +90,10 @@ class HtmlView extends BaseHtmlView
         $item->params = clone $app->getParams();
         $item->params->merge($registry);
         $offset = $this->state->get('list.offset');
+
+        // Load the tags of the weblink for display.
+        $item->tags = new TagsHelper();
+        $item->tags->getItemTags('com_weblinks.weblink', $item->id);
 
         $dispatcher = $this->getDispatcher();
 

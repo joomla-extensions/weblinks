@@ -155,7 +155,7 @@ class WeblinkTable extends Table implements VersionableTableInterface, TaggableT
 
         // Check for existing name
         $db    = $this->getDatabase();
-        $query = $db->getQuery(true)
+        $query = $db->createQuery()
             ->select($db->quoteName('id'))
             ->from($db->quoteName('#__weblinks'))
             ->where($db->quoteName('title') . ' = :title')
@@ -210,6 +210,10 @@ class WeblinkTable extends Table implements VersionableTableInterface, TaggableT
          * frontend editing where we don't show all the fields or using some kind of API
          */
         if (!$this->id) {
+            if (!isset($this->description)) {
+                $this->description = '';
+            }
+
             if (!isset($this->xreference)) {
                 $this->xreference = '';
             }

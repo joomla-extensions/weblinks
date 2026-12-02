@@ -101,7 +101,7 @@ class WeblinkController extends FormController
      */
     protected function allowEdit($data = [], $key = 'id')
     {
-        $recordId   = (int) isset($data[$key]) ? $data[$key] : 0;
+        $recordId   = isset($data[$key]) ? (int) $data[$key] : 0;
         if (!$recordId) {
             return false;
         }
@@ -343,7 +343,7 @@ class WeblinkController extends FormController
         // Redirect to the URL
         if ($link->url) {
             $modelLink->hit($id);
-            $this->app->redirect($link->url, 301);
+            $this->app->redirect($link->url);
         }
 
         throw new \Exception(Text::_('COM_WEBLINKS_ERROR_WEBLINK_URL_INVALID'), 404);

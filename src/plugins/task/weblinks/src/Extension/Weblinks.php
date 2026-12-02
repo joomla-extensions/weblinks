@@ -11,7 +11,6 @@
 namespace Joomla\Plugin\Task\Weblinks\Extension;
 
 use Joomla\CMS\Access\Access;
-use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\Mail\Exception\MailDisabledException;
 use Joomla\CMS\Mail\MailTemplate;
 use Joomla\CMS\Plugin\CMSPlugin;
@@ -42,29 +41,12 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
     use TaskPluginTrait;
 
     /**
-     * Application object
-     *
-     * @var CMSApplication
-     * @since __DEPLOY_VERSION__
-     */
-    protected $app;
-
-    /**
      * Auto-load plugin language files
      *
      * @var boolean
      * @since __DEPLOY_VERSION__
      */
     protected $autoloadLanguage = true;
-
-    /**
-     * Time limit for the current task session (seconds).
-     * Must be lower than PHP's max_execution_time.
-     *
-     * @var int
-     * @since __DEPLOY_VERSION__
-     */
-    private $timeLimit;
 
     /**
      * Snapshot key used in task parameters
@@ -189,8 +171,9 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
     {
         $task        = $event->getArgument('subject');
         $taskId      = $event->getTaskId();
-        $httpTimeout = (int) $event->getArgument('params')->http_timeout ?? 8;
-        $batchSize   = (int) $event->getArgument('params')->batch_size ?? 3;
+        $params      = $event->getArgument('params');
+        $httpTimeout = max(1, (int) ($params->http_timeout ?? 8));
+        $batchSize   = max(1, (int) ($params->batch_size ?? 3));
         $timelimit   = max(5, (int)\ini_get('max_execution_time') - 10);
         $startTime   = microtime(true);
 
@@ -203,7 +186,7 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
 
         // Read current batch using lastId
         $db    = $this->getDatabase();
-        $query = $db->getQuery(true)
+        $query = $db->createQuery()
             ->select($db->quoteName(['id', 'title', 'url']))
             ->from($db->quoteName('#__weblinks'))
             ->where($db->quoteName('state') . ' = 1')
@@ -271,7 +254,7 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
         }
 
         // Check if there are more links (search for next ID after lastId)
-        $hasMoreQuery = $db->getQuery(true)
+        $hasMoreQuery = $db->createQuery()
             ->select($db->quoteName('id'))
             ->from($db->quoteName('#__weblinks'))
             ->where($db->quoteName('state') . ' = 1')
@@ -375,7 +358,7 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
                 $mailer->addRecipient($superUser->email);
                 $mailer->addTemplateData($substitutions);
                 $mailer->send();
-            } catch (MailDisabledException | phpMailerException $exception) {
+            } catch (MailDisabledException | phpMailerException | \Exception $exception) {
                 $this->logTask($exception->getMessage(), 'error');
             }
         }
@@ -400,7 +383,7 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
             $table     = new Asset($db);
             $rootId    = $table->getRootId();
             $rules     = Access::getAssetRules($rootId)->getData();
-            $rawGroups = $rules['core.admin']->getData() ?? [];
+            $rawGroups = isset($rules['core.admin']) ? $rules['core.admin']->getData() : [];
 
             $groups = array_keys(array_filter($rawGroups));
 
@@ -409,7 +392,7 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
             }
 
             // Unified query with JOIN
-            $query = $db->getQuery(true)
+            $query = $db->createQuery()
                 ->select($db->quoteName(['u.id', 'u.username', 'u.email']))
                 ->from($db->quoteName('#__users', 'u'))
                 ->innerJoin(

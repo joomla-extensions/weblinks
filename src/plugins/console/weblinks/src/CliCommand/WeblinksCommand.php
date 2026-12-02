@@ -54,7 +54,7 @@ final class WeblinksCommand extends AbstractCommand
             ->addOption(
                 'file',
                 'f',
-                InputOption::VALUE_OPTIONAL,
+                InputOption::VALUE_REQUIRED,
                 'Target absolute pathway for the CSV data asset file.',
                 JPATH_ROOT . '/tmp/weblinks_export.csv'
             );
@@ -98,7 +98,7 @@ final class WeblinksCommand extends AbstractCommand
         $io->title('Starting com_weblinks Data Export to CSV');
 
         $db    = $this->getDatabase();
-        $query = $db->getQuery(true);
+        $query = $db->createQuery();
 
         // Fetching all columns from com_weblinks
         $query->select('*')
@@ -120,8 +120,9 @@ final class WeblinksCommand extends AbstractCommand
 
         // Verify or create pathing directory validity
         $directory = \dirname($filePath);
-        if (!is_dir($directory)) {
-            mkdir($directory, 0755, true);
+        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
+            $io->error('Unable to create the target directory: ' . $directory);
+            return Command::FAILURE;
         }
 
         // Open file pointer for writing
@@ -191,7 +192,7 @@ final class WeblinksCommand extends AbstractCommand
 
         // --- CATEGORY SAFETY PRE-CHECK ---
         // Fetch all valid active category IDs and aliases for com_weblinks
-        $catQuery = $db->getQuery(true)
+        $catQuery = $db->createQuery()
             ->select($db->quoteName(['id', 'alias']))
             ->from($db->quoteName('#__categories'))
             ->where($db->quoteName('extension') . ' = ' . $db->quote('com_weblinks'))
@@ -227,10 +228,12 @@ final class WeblinksCommand extends AbstractCommand
 
         // FIXED: Explicitly passed default length, separator, enclosure, and escape character
         while (($row = fgetcsv($fileHandle, 0, ',', '"', '\\')) !== false) {
-            $data = array_combine($headers, $row);
-            if (!$data) {
+            // Skip empty lines and rows that don't match the header
+            if (\count($row) !== \count($headers)) {
                 continue;
             }
+
+            $data = array_combine($headers, $row);
 
             $id                = !empty($data['id']) ? (int)$data['id'] : null;
             $title             = $data['title'] ?? 'Untitled Link';
@@ -245,10 +248,10 @@ final class WeblinksCommand extends AbstractCommand
             $access            = isset($data['access']) ? (int)$data['access'] : 1;
             $params            = $data['params'] ?? '';
             $language          = $data['language'] ?? '*';
-            $created           = !empty($data['created']) ? $data['created'] : date('Y-m-d H:i:s');
-            $createdBy         = !empty($data['created_by']) ? (int)$data['created_by'] : 990;
+            $created           = !empty($data['created']) ? $data['created'] : gmdate('Y-m-d H:i:s');
+            $createdBy         = !empty($data['created_by']) ? (int)$data['created_by'] : 0;
             $createdByAlias    = $data['created_by_alias'] ?? '';
-            $modified          = !empty($data['modified']) && $data['modified'] !== 'NULL' && $data['modified'] !== '0000-00-00 00:00:00' ? $data['modified'] : date('Y-m-d H:i:s');
+            $modified          = !empty($data['modified']) && $data['modified'] !== 'NULL' && $data['modified'] !== '0000-00-00 00:00:00' ? $data['modified'] : gmdate('Y-m-d H:i:s');
             $modifiedBy        = !empty($data['modified_by']) ? (int)$data['modified_by'] : $createdBy;
             $metakey           = $data['metakey'] ?? '';
             $metadesc          = $data['metadesc'] ?? '';
@@ -259,7 +262,6 @@ final class WeblinksCommand extends AbstractCommand
             $publish_down      = !empty($data['publish_down']) && $data['publish_down'] !== 'NULL' ? $data['publish_down'] : null;
             $version           = !empty($data['version']) ? (int)$data['version'] : 1;
             $images            = $data['images'] ?? '';
-
 
             // --- CATEGORY VALIDATION LOGIC ---
             $csvCatId = !empty($data['catid']) ? (int)$data['catid'] : 0;
@@ -276,7 +278,7 @@ final class WeblinksCommand extends AbstractCommand
             // Check if record already exists to determine update vs insert operations
             $exists = false;
             if ($id) {
-                $checkQuery = $db->getQuery(true)
+                $checkQuery = $db->createQuery()
                     ->select('COUNT(*)')
                     ->from($db->quoteName('#__weblinks'))
                     ->where($db->quoteName('id') . ' = ' . $id);
