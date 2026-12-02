@@ -72,6 +72,10 @@ class HtmlView extends BaseHtmlView
         $this->state  = $model->getState();
         $this->params = $this->state->get('params');
 
+        if ($this->item === false) {
+            throw new \Exception(Text::_('COM_WEBLINKS_ERROR_WEBLINK_NOT_FOUND'), 404);
+        }
+
         $errors = $model->getErrors();
 
         if (\count($errors) > 0) {
