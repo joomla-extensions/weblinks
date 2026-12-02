@@ -16,12 +16,12 @@ use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Log\Log;
-use Joomla\Database\DatabaseDriver;
+use Joomla\Database\DatabaseInterface;
 use Joomla\DI\Container;
 use Joomla\DI\ServiceProviderInterface;
 
 /**
- * Installer service provider of plg_contact_customreply plugin.
+ * Installer service provider of the plg_task_weblinks plugin.
  *
  * @since  1.0.0
  */
@@ -48,7 +48,7 @@ return new class () implements ServiceProviderInterface {
                  * @var    string
                  * @since  1.0.0
                  */
-                protected $minimumJoomla = '5.0.0';
+                protected $minimumJoomla = '5.2.0';
 
                 /**
                  * Minimum PHP version to check
@@ -110,6 +110,7 @@ return new class () implements ServiceProviderInterface {
                  */
                 public function update(InstallerAdapter $adapter): bool
                 {
+                    $this->createTable();
                     return true;
                 }
 
@@ -187,8 +188,6 @@ return new class () implements ServiceProviderInterface {
                     $adapter->extension->enabled = 1;
                     $adapter->extension->store();
 
-                    echo Text::_('PLG_CONTACT_CUSTOMREPLY_INSTALLERSCRIPT_POSTFLIGHT_INSTALL');
-
                     return true;
                 }
                 /**
@@ -199,7 +198,7 @@ return new class () implements ServiceProviderInterface {
                 private function createTable(): void
                 {
                     try {
-                        $db = Factory::getContainer()->get(DatabaseDriver::class);
+                        $db = Factory::getContainer()->get(DatabaseInterface::class);
 
                         $templateId  = 'plg_task_weblinks.broken_links';
                         $extension   = 'plg_task_weblinks';
@@ -209,6 +208,18 @@ return new class () implements ServiceProviderInterface {
                         $htmlbody    = 'PLG_TASK_WEBLINKS_EMAIL_HTMLBODY';
                         $attachments = '';
                         $params      = '{"tags":["broken_count","checked_count","details","sitename"]}';
+
+                        $query = $db->createQuery();
+                            ->select('COUNT(*)')
+                            ->from($db->quoteName('#__mail_templates'))
+                            ->where($db->quoteName('template_id') . ' = :templateid')
+                            ->where($db->quoteName('language') . ' = :language')
+                            ->bind(':templateid', $templateId)
+                            ->bind(':language', $language);
+
+                        if ((int) $db->setQuery($query)->loadResult() > 0) {
+                            return;
+                        }
 
                         $query = $db->createQuery();
                         $query->clear()
@@ -239,7 +250,7 @@ return new class () implements ServiceProviderInterface {
                 private function dropTable(): void
                 {
                     try {
-                        $db          = Factory::getContainer()->get(DatabaseDriver::class);
+                        $db          = Factory::getContainer()->get(DatabaseInterface::class);
                         $templateId  = 'plg_task_weblinks.broken_links';
                         // Delete the template_id from the #__mail_templates table
                         $query = $db->createQuery();
