@@ -209,7 +209,7 @@ return new class () implements ServiceProviderInterface {
                         $attachments = '';
                         $params      = '{"tags":["broken_count","checked_count","details","sitename"]}';
 
-                        $query = $db->createQuery();
+                        $query = $db->createQuery()
                             ->select('COUNT(*)')
                             ->from($db->quoteName('#__mail_templates'))
                             ->where($db->quoteName('template_id') . ' = :templateid')
