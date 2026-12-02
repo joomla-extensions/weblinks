@@ -46,7 +46,6 @@ class WeblinksComponent extends MVCComponent implements
     BootableExtensionInterface,
     FieldsServiceInterface
 {
-    use CategoryServiceTrait;
     use AssociationServiceTrait;
     use HTMLRegistryAwareTrait;
     use RouterServiceTrait;
@@ -144,6 +143,6 @@ class WeblinksComponent extends MVCComponent implements
      */
     protected function getStateColumnForSection(?string $section = null)
     {
-        return 'state';
+        return $section === 'category' ? 'published' : 'state';
     }
 }
