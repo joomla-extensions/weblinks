@@ -52,7 +52,7 @@ return new class () implements ServiceProviderInterface {
                 {
                     $this->app           = Factory::getApplication();
                     $this->db            = $db;
-                    $this->minimumJoomla = '5.0.0';
+                    $this->minimumJoomla = '5.2.0';
                     $this->minimumPhp    = '8.1.0';
                 }
 
@@ -65,7 +65,7 @@ return new class () implements ServiceProviderInterface {
                  */
                 public function install(InstallerAdapter $parent): bool
                 {
-                    $this->app->getLanguage()->load('com_weblinks', JPATH_ADMINISTRATOR, 'en-GB', false, true);
+                    $this->app->getLanguage()->load('com_weblinks', JPATH_ADMINISTRATOR);
                     $this->createCategory();
                     $this->addDashboardMenu('weblink', 'weblink');
                     $this->app->enqueueMessage(Text::_('COM_WEBLINKS_SUCCESS_INSTALL'));
@@ -82,7 +82,7 @@ return new class () implements ServiceProviderInterface {
                  */
                 public function update(InstallerAdapter $parent): bool
                 {
-                    $this->app->getLanguage()->load('com_weblinks', JPATH_ADMINISTRATOR, 'en-GB', false, true);
+                    $this->app->getLanguage()->load('com_weblinks', JPATH_ADMINISTRATOR);
                     $this->app->enqueueMessage(Text::_('COM_WEBLINKS_SUCCESS_UPDATE'));
                     $this->addDashboardMenu('weblink', 'weblink');
                     return true;
@@ -97,7 +97,7 @@ return new class () implements ServiceProviderInterface {
                  */
                 public function uninstall(InstallerAdapter $parent): bool
                 {
-                    $this->app->getLanguage()->load('com_weblinks', JPATH_ADMINISTRATOR, 'en-GB', false, true);
+                    $this->app->getLanguage()->load('com_weblinks', JPATH_ADMINISTRATOR);
                     $this->app->enqueueMessage(Text::_('COM_WEBLINKS_SUCCESS_UNINSTALL'));
 
                     return true;
@@ -210,6 +210,11 @@ return new class () implements ServiceProviderInterface {
                       '/administrator/components/com_weblinks/helpers/associations.php',
                       '/administrator/components/com_weblinks/sql/install.sqlsrv.sql',
                       '/administrator/components/com_weblinks/sql/uninstall.sqlsrv.sql',
+                      '/administrator/components/com_weblinks/tmpl/weblink/edit_metadata.php',
+                      '/administrator/components/com_weblinks/tmpl/weblink/edit_params.php',
+                      '/administrator/components/com_weblinks/tmpl/weblink/modal_associations.php',
+                      '/administrator/components/com_weblinks/tmpl/weblink/modal_metadata.php',
+                      '/administrator/components/com_weblinks/tmpl/weblink/modal_params.php',
                       '/administrator/language/en-GB/en-GB.com_weblinks.ini',
                       '/administrator/language/en-GB/en-GB.com_weblinks.sys.ini',
                       '/components/com_weblinks/helpers/association.php',
@@ -229,10 +234,12 @@ return new class () implements ServiceProviderInterface {
                     ];
 
                     foreach ($files as $file) {
-                        try {
-                            File::delete(JPATH_ROOT . $file);
-                        } catch (FilesystemException $e) {
-                            echo Text::sprintf('FILES_JOOMLA_ERROR_FILE_FOLDER', $file) . '<br>';
+                        if (is_file(JPATH_ROOT . $file)) {
+                            try {
+                                File::delete(JPATH_ROOT . $file);
+                            } catch (FilesystemException $e) {
+                                echo Text::sprintf('FILES_JOOMLA_ERROR_FILE_FOLDER', $file) . '<br>';
+                            }
                         }
                     }
 
