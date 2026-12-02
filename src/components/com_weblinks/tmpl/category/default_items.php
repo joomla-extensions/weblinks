@@ -158,7 +158,7 @@ $listDirn   = $this->escape($this->state->get('list.direction'));
                                 break;
                             default:
                                 // Open in parent window
-                                echo '<a href="' . $link . '" target="_blank" class="' . $menuclass . '"
+                                echo '<a href="' . $link . '" class="' . $menuclass . '"
                                 rel="'  . $item->params->get('follow', 'nofollow') . '">'
                                 . $this->escape($item->title) . '</a>';
 
@@ -184,7 +184,7 @@ $listDirn   = $this->escape($this->state->get('list.direction'));
                             <?php if ($this->params->get('show_link_description') && ($item->description != '')) :
                                 ?>
                               <div class="mt-2 mb-2">
-                                    <?php $images = json_decode($item->images); ?>
+                                    <?php $images = json_decode((string) $item->images); ?>
                                     <?php if (!empty($images->image_first)) :
                                         ?>
                                         <?php $imgFloat = '';?>
