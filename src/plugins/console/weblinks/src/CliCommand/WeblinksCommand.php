@@ -249,7 +249,7 @@ final class WeblinksCommand extends AbstractCommand
             $params            = $data['params'] ?? '';
             $language          = $data['language'] ?? '*';
             $created           = !empty($data['created']) ? $data['created'] : gmdate('Y-m-d H:i:s');
-            $createdBy         = !empty($data['created_by']) ? (int)$data['created_by'] : 990;
+            $createdBy         = !empty($data['created_by']) ? (int)$data['created_by'] : 0;
             $createdByAlias    = $data['created_by_alias'] ?? '';
             $modified          = !empty($data['modified']) && $data['modified'] !== 'NULL' && $data['modified'] !== '0000-00-00 00:00:00' ? $data['modified'] : gmdate('Y-m-d H:i:s');
             $modifiedBy        = !empty($data['modified_by']) ? (int)$data['modified_by'] : $createdBy;
@@ -262,7 +262,6 @@ final class WeblinksCommand extends AbstractCommand
             $publish_down      = !empty($data['publish_down']) && $data['publish_down'] !== 'NULL' ? $data['publish_down'] : null;
             $version           = !empty($data['version']) ? (int)$data['version'] : 1;
             $images            = $data['images'] ?? '';
-
 
             // --- CATEGORY VALIDATION LOGIC ---
             $csvCatId = !empty($data['catid']) ? (int)$data['catid'] : 0;
