@@ -209,8 +209,7 @@ return new class () implements ServiceProviderInterface {
                         $attachments = '';
                         $params      = '{"tags":["broken_count","checked_count","details","sitename"]}';
 
-                        // Don't create the template twice, e.g. on a reinstall or an update
-                        $query = $db->getQuery(true)
+                        $query = $db->createQuery()
                             ->select('COUNT(*)')
                             ->from($db->quoteName('#__mail_templates'))
                             ->where($db->quoteName('template_id') . ' = :templateid')
@@ -222,7 +221,7 @@ return new class () implements ServiceProviderInterface {
                             return;
                         }
 
-                        $query = $db->getQuery(true);
+                        $query = $db->createQuery();
                         $query->clear()
                             ->insert($db->quoteName('#__mail_templates'))
                             ->columns($db->quoteName(['template_id', 'extension', 'language', 'subject', 'body', 'htmlbody', 'attachments', 'params']))
@@ -254,7 +253,7 @@ return new class () implements ServiceProviderInterface {
                         $db          = Factory::getContainer()->get(DatabaseInterface::class);
                         $templateId  = 'plg_task_weblinks.broken_links';
                         // Delete the template_id from the #__mail_templates table
-                        $query = $db->getQuery(true);
+                        $query = $db->createQuery();
                         $query->clear()
                             ->delete($db->quoteName('#__mail_templates'))
                             ->where($db->quoteName('template_id') . ' = :templateid')

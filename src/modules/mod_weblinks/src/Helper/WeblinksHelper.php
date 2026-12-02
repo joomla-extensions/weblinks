@@ -164,7 +164,7 @@ class WeblinksHelper implements DatabaseAwareInterface
 
         // Create query object
         $db    = $this->getDatabase();
-        $query = $db->getQuery(true);
+        $query = $db->createQuery();
 
         $case_when1 = ' CASE WHEN ';
         $case_when1 .= $query->charLength('a.alias', '!=', '0');
