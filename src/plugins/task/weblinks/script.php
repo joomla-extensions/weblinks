@@ -10,7 +10,6 @@
 
 \defined('_JEXEC') or die();
 
-use Joomla\CMS\Application\AdministratorApplication;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
@@ -39,9 +38,7 @@ return new class () implements ServiceProviderInterface {
     {
         $container->set(
             InstallerScriptInterface::class,
-            new class (
-                $container->get(AdministratorApplication::class)
-            ) implements InstallerScriptInterface {
+            new class () implements InstallerScriptInterface {
                 /**
                  * Minimum Joomla version to check
                  *
@@ -65,23 +62,6 @@ return new class () implements ServiceProviderInterface {
                  * @since  1.0.0
                  */
                 private $updateSearchable = false;
-
-                /**
-                 * Constructor
-                 *
-                 * @param AdministratorApplication $app The application object
-                 *
-                 * @since  1.0.0
-                 */
-                public function __construct(
-                    /**
-                     * The application object
-                     *
-                     * @since  1.0.0
-                     */
-                    private readonly AdministratorApplication $app
-                ) {
-                }
 
                 /**
                  * Function called after the extension is installed.
