@@ -27,6 +27,7 @@ use Joomla\CMS\HTML\HTMLRegistryAwareTrait;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Tag\TagServiceInterface;
 use Joomla\CMS\Tag\TagServiceTrait;
+use Joomla\CMS\User\UserFactoryInterface;
 use Joomla\Component\Weblinks\Administrator\Service\HTML\AdministratorService;
 use Joomla\Component\Weblinks\Administrator\Service\HTML\Icon;
 use Joomla\Database\DatabaseInterface;
@@ -76,7 +77,10 @@ class WeblinksComponent extends MVCComponent implements
             )
         );
 
-        $this->getRegistry()->register('weblinkicon', new Icon());
+        $icon = new Icon();
+        $icon->setUserFactory($container->get(UserFactoryInterface::class));
+
+        $this->getRegistry()->register('weblinkicon', $icon);
     }
 
     /**
