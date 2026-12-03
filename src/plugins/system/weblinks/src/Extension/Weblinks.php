@@ -127,6 +127,11 @@ final class Weblinks extends CMSPlugin implements SubscriberInterface
      */
     public function onAfterRender()
     {
+        // The help links only exist in the administrator HTML pages
+        if (!$this->getApplication()->isClient('administrator') || $this->getApplication()->getDocument()?->getType() !== 'html') {
+            return true;
+        }
+
         $input     = $this->getApplication()->getInput();
         $option    = $input->get('option');
         $view      = $input->get('view');
