@@ -69,4 +69,14 @@ describe('Test in frontend that the weblink categories view', () => {
         cy.get('joomla-hidden-mail').should('not.exist');
       });
   });
+
+  
+  it('returns 404 for a non-existent category', () => {
+    cy.request({
+      url: '/index.php?option=com_weblinks&view=category&id=999999',
+      failOnStatusCode: false,
+    }).then((response) => {
+      expect(response.status).to.eq(404);
+    });
+  });
 });
