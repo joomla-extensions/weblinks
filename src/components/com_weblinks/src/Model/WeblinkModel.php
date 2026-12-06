@@ -49,8 +49,7 @@ class WeblinkModel extends ItemModel
         $this->setState('weblink.id', $pk);
 
         $params = $app->getParams();
-        $this->setState('params', $params);
-        
+        $this->setState('params', $params);        
 
         $user  = $this->getCurrentUser();
         $asset = empty($pk) ? 'com_weblinks' : 'com_weblinks.weblink.' . $pk;
@@ -109,6 +108,7 @@ class WeblinkModel extends ItemModel
                             $db->quoteName('a.modified'),
                             $db->quoteName('a.modified_by'),
                             $db->quoteName('a.access'),
+                            $db->quoteName('a.images'),
                         ]
                     )
                 )
