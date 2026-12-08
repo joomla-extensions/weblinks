@@ -141,3 +141,220 @@ describe('Test that weblinks API endpoint filters', () => {
     cy.db_enableExtension('0', 'plg_webservices_weblinks');
   });
 });
+
+
+describe('Test public Weblinks API reads', () => {
+  const pluginName = 'plg_webservices_weblinks';
+
+  let originalPublic;
+  let originalMaxRequests;
+  let originalEnabled;
+
+  const anonymousGet = (path = '') => cy.visit('/')
+    .then(() => cy.clearCookies())
+    .then(() => cy.request({
+      method: 'GET',
+      url: `/api/index.php/v1/weblinks${path}`,
+      failOnStatusCode: false,
+    }));
+
+  const cleanupFixtures = () => cy.task(
+    'queryDB',
+    "DELETE FROM #__weblinks WHERE title LIKE 'automated public API weblink%'",
+  )
+    .then(() => cy.db_deleteCategory({
+      title: 'automated public API weblink public category',
+    }))
+    .then(() => cy.db_deleteCategory({
+      title: 'automated public API weblink restricted category',
+    }))
+    .then(() => cy.db_deleteCategory({
+      title: 'automated public API weblink unpublished category',
+    }));
+
+  before(() => cy.task(
+    'queryDB',
+    `SELECT params, enabled FROM #__extensions WHERE name = '${pluginName}'`,
+  )
+    .then((rows) => {
+      expect(rows, 'Weblinks Web Services plugin').to.have.length(1);
+
+      const params = JSON.parse(rows[0].params || '{}');
+
+      originalPublic = params.public ?? false;
+      originalMaxRequests = params.max_requests ?? 2;
+      originalEnabled = rows[0].enabled;
+
+      return cy.db_enableExtension('1', pluginName);
+    })
+    .then(() => cy.db_updateExtensionParameter('public', true, pluginName))
+    .then(() => cy.db_updateExtensionParameter('max_requests', 100, pluginName)));
+
+  after(() => cy.db_updateExtensionParameter('public', originalPublic, pluginName)
+    .then(() => cy.db_updateExtensionParameter('max_requests', originalMaxRequests, pluginName))
+    .then(() => cy.db_enableExtension(String(originalEnabled), pluginName)));
+
+  beforeEach(cleanupFixtures);
+
+  afterEach(cleanupFixtures);
+
+  it('only returns published weblinks in published public categories', () => {
+    let publicCategoryId;
+
+    cy.db_createCategory({
+      title: 'automated public API weblink public category',
+      extension: 'com_weblinks',
+      published: 1,
+      access: 1,
+    })
+      .then((categoryId) => {
+        publicCategoryId = categoryId;
+
+        return cy.db_createWeblink({
+          title: 'automated public API weblink public',
+          state: 1,
+          catid: publicCategoryId,
+          access: 1,
+        });
+      })
+      .then(() => cy.db_createWeblink({
+        title: 'automated public API weblink unpublished',
+        state: 0,
+        catid: publicCategoryId,
+        access: 1,
+      }))
+      .then(() => cy.db_createWeblink({
+        title: 'automated public API weblink trashed',
+        state: -2,
+        catid: publicCategoryId,
+        access: 1,
+      }))
+      .then(() => cy.db_createCategory({
+        title: 'automated public API weblink restricted category',
+        extension: 'com_weblinks',
+        published: 1,
+        access: 3,
+      }))
+      .then((categoryId) => cy.db_createWeblink({
+        title: 'automated public API weblink in restricted category',
+        catid: categoryId,
+        state: 1,
+        access: 1,
+      }))
+      .then(() => cy.db_createCategory({
+        title: 'automated public API weblink unpublished category',
+        extension: 'com_weblinks',
+        published: 0,
+        access: 1,
+      }))
+      .then((categoryId) => cy.db_createWeblink({
+        title: 'automated public API weblink in unpublished category',
+        catid: categoryId,
+        state: 1,
+        access: 1,
+      }))
+      .then(() => anonymousGet())
+      .then((response) => {
+        expect(response.status).to.equal(200);
+
+        const titles = response.body.data.map((item) => item.attributes.title);
+
+        expect(titles).to.include('automated public API weblink public');
+        expect(titles).not.to.include('automated public API weblink unpublished');
+        expect(titles).not.to.include('automated public API weblink trashed');
+        expect(titles).not.to.include('automated public API weblink in restricted category');
+        expect(titles).not.to.include('automated public API weblink in unpublished category');
+
+        return anonymousGet('?filter[state]=-2');
+      })
+      .then((response) => {
+        expect(response.status).to.equal(200);
+        expect(response.body.data).to.have.length(0);
+      });
+  });
+
+  it('does not return unpublished links by ID', () => {
+    cy.db_createCategory({
+      title: 'automated public API weblink public category',
+      extension: 'com_weblinks',
+      published: 1,
+      access: 1,
+    })
+      .then((catid) => cy.db_createWeblink({
+        title: 'automated public API weblink unpublished by id',
+        state: 0,
+        catid,
+        access: 1,
+      }))
+      .then((weblink) => anonymousGet(`/${weblink.id}`))
+      .then((response) => expect(response.status).to.equal(404));
+  });
+
+  it('does not return trashed links by ID', () => {
+    cy.db_createCategory({
+      title: 'automated public API weblink public category',
+      extension: 'com_weblinks',
+      published: 1,
+      access: 1,
+    })
+      .then((catid) => cy.db_createWeblink({
+        title: 'automated public API weblink trashed',
+        state: -2,
+        catid,
+        access: 1,
+      }))
+      .then((weblink) => anonymousGet(`/${weblink.id}`))
+      .then((response) => expect(response.status).to.equal(404));
+  });
+
+  it('does not return links outside their publication dates by ID', () => {
+    cy.db_createCategory({
+      title: 'automated public API weblink public category',
+      extension: 'com_weblinks',
+      published: 1,
+      access: 1,
+    })
+      .then((catid) => cy.db_createWeblink({
+        title: 'automated public API weblink scheduled',
+        catid,
+        access: 1,
+        publish_up: '2999-01-01 00:00:00',
+      }))
+      .then((weblink) => anonymousGet(`/${weblink.id}`))
+      .then((response) => expect(response.status).to.equal(404));
+  });
+
+  it('does not return links in unpublished categories by ID', () => {
+    cy.db_createCategory({
+      title: 'automated public API weblink unpublished category',
+      extension: 'com_weblinks',
+      published: 0,
+      access: 1,
+    })
+      .then((catid) => cy.db_createWeblink({
+        title: 'automated public API weblink in unpublished category',
+        catid,
+        state: 1,
+        access: 1,
+      }))
+      .then((weblink) => anonymousGet(`/${weblink.id}`))
+      .then((response) => expect(response.status).to.equal(404));
+  });
+
+  it('does not return links restricted from public view by ID', () => {
+    cy.db_createCategory({
+      title: 'automated public API weblink public category',
+      extension: 'com_weblinks',
+      published: 1,
+      access: 1,
+    })
+      .then((catid) => cy.db_createWeblink({
+        title: 'automated public API weblink restricted',
+        catid,
+        state: 1,
+        access: 3,
+      }))
+      .then((weblink) => anonymousGet(`/${weblink.id}`))
+      .then((response) => expect(response.status).to.equal(404));
+  });
+});
