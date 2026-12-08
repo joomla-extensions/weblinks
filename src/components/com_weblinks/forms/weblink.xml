@@ -387,4 +387,13 @@
 			/>
 		</fieldset>
 	</fields>
+	<fieldset name="captcha">
+		<field
+			name="captcha"
+			type="captcha"
+			label="COM_WEBLINKS_CAPTCHA_LABEL"
+			validate="captcha"
+			namespace="weblink"
+		/>
+	</fieldset>
 </form>
