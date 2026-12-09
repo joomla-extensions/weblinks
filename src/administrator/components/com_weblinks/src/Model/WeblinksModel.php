@@ -143,7 +143,7 @@ class WeblinksModel extends ListModel
         $id .= ':' . $this->getState('filter.publish_date');
         $id .= ':' . $this->getState('filter.category_published');
         $categoryAccess = $this->getState('filter.category_access');
-        $id .= ':' . (is_array($categoryAccess) ? implode(',', $categoryAccess) : $categoryAccess);
+        $id .= ':' . (\is_array($categoryAccess) ? implode(',', $categoryAccess) : $categoryAccess);
 
         return parent::getStoreId($id);
     }
