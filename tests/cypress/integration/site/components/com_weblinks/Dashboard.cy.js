@@ -1,8 +1,10 @@
 describe('Test in frontend that the weblinks dashboard', () => {
+  const weblinksListUrl = '/index.php?option=com_weblinks&view=weblinks&filter[search]=&filter[published]=';
+
   beforeEach(() => {
     cy.doFrontendLogin();
     cy.task('queryDB', "DELETE FROM #__weblinks WHERE title LIKE '%Test weblink%'");
-    cy.visit('/index.php?option=com_weblinks&view=weblinks');
+    cy.visit(weblinksListUrl);
   });
 
   it('can display a list of weblinks', () => {
@@ -89,22 +91,12 @@ describe('Test in frontend that the weblinks dashboard', () => {
 
   it('can delete the test weblink', () => {
     cy.db_createWeblink({ title: 'Test weblink', state: -2 }).then(() => {
-      cy.reload();
-
-      cy.get('#adminForm .js-stools-container-filters').then($container => {
-        if ($container.is(':not(:visible)')) {
-          cy.get('button.js-stools-btn-filter').click();
-        }
-      });
-      cy.get('#filter_published').select('Trashed');
-      cy.contains('#weblinkList', 'Test weblink').should('be.visible');
-      cy.get('#filter_search').type('Test weblink');
-      cy.get('.filter-search-bar__button').click();
+      cy.visit('/index.php?option=com_weblinks&view=weblinks&filter[published]=-2&filter[search]=Test%20weblink');
       cy.contains('#weblinkList', 'Test weblink').should('be.visible');
 
       cy.checkAllResults();
       cy.contains('Delete').click();
-      cy.clickDialogConfirm(true);
+      cy.get('.joomla-dialog-confirm button[data-button-ok]').then(($button) => $button[0].click());
 
       cy.checkForSystemMessage('1 weblinks deleted');
     });
@@ -138,6 +130,254 @@ describe('Test in frontend that the weblinks dashboard', () => {
 
           cy.checkForSystemMessage('Batch process completed.');
         });
+      });
+    });
+  });
+});
+
+
+describe('Test frontend POST permissions for weblinks as a guest', () => {
+  const getCsrfToken = () => {
+  return cy.get('input[type="hidden"]').then($inputs => {
+    const token = [...$inputs].find(input =>
+      input.name.length === 32 && input.value === '1'
+    );
+
+    expect(token, 'Joomla CSRF token').to.exist;
+
+    return { [token.name]: '1' };
+  });
+};
+
+  const postTask = (task, data = {}) => {
+    return cy.visit('/index.php?option=com_weblinks&view=weblinks')
+      .then(() => getCsrfToken())
+      .then(token => {
+        return cy.request({
+          method: 'POST',
+          url: '/index.php?option=com_weblinks',
+          form: true,
+          followRedirect: false,
+          failOnStatusCode: false,
+          body: {
+            ...token,
+            task,
+            ...data,
+          },
+        });
+      });
+  };
+
+  beforeEach(() => {
+    cy.task('queryDB', "DELETE FROM #__weblinks WHERE title LIKE '%Test weblink%'");
+  });
+
+  it('cannot create a weblink using a direct POST request', () => {
+    postTask('weblink.save', {
+      'jform[title]': 'Test weblink unauthorized',
+      'jform[alias]': 'test-weblink-unauthorized',
+      'jform[url]': 'https://example.com',
+      'jform[catid]': 1,
+      'jform[state]': 1,
+    }).then(() => {
+      cy.task(
+        'queryDB',
+        "SELECT id FROM #__weblinks WHERE title = 'Test weblink unauthorized'"
+      ).should('have.length', 0);
+    });
+  });
+
+  it('cannot publish a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: 0,
+    }).then(weblink => {
+      return postTask('weblinks.publish', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT state FROM #__weblinks WHERE id = ${weblink.id}`
+        ).then(rows => {
+          expect(Number(rows[0].state)).to.equal(0);
+        });
+      });
+    });
+  });
+
+  it('cannot unpublish a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: 1,
+    }).then(weblink => {
+      return postTask('weblinks.unpublish', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT state FROM #__weblinks WHERE id = ${weblink.id}`
+        ).then(rows => {
+          expect(Number(rows[0].state)).to.equal(1);
+        });
+      });
+    });
+  });
+
+  it('cannot trash a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: 1,
+    }).then(weblink => {
+      return postTask('weblinks.trash', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT state FROM #__weblinks WHERE id = ${weblink.id}`
+        ).then(rows => {
+          expect(Number(rows[0].state)).to.equal(1);
+        });
+      });
+    });
+  });
+
+  it('cannot delete a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: -2,
+    }).then(weblink => {
+      return postTask('weblinks.delete', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT id FROM #__weblinks WHERE id = ${weblink.id}`
+        ).should('have.length', 1);
+      });
+    });
+  });
+});
+
+describe('Test frontend POST permissions for weblinks as a registered user', () => {
+  
+  const getCsrfToken = () => {
+  return cy.get('input[type="hidden"]').then($inputs => {
+    const token = [...$inputs].find(input =>
+      input.name.length === 32 && input.value === '1'
+    );
+
+    expect(token, 'Joomla CSRF token').to.exist;
+
+    return { [token.name]: '1' };
+  });
+};
+
+  const postTask = (task, data = {}) => {
+    return cy.visit('/index.php?option=com_weblinks&view=weblinks')
+      .then(() => getCsrfToken())
+      .then(token => {
+        return cy.request({
+          method: 'POST',
+          url: '/index.php?option=com_weblinks',
+          form: true,
+          followRedirect: false,
+          failOnStatusCode: false,
+          body: {
+            ...token,
+            task,
+            ...data,
+          },
+        });
+      });
+  };
+
+  beforeEach(() => {
+    cy.db_createUser({ name: 'test user', email: 'test@example.com' });
+    cy.doFrontendLogin('test', 'test', null);
+    cy.task('queryDB', "DELETE FROM #__weblinks WHERE title LIKE '%Test weblink%'");
+  });
+
+  it('cannot create a weblink using a direct POST request', () => {
+    postTask('weblink.save', {
+      'jform[title]': 'Test weblink unauthorized',
+      'jform[alias]': 'test-weblink-unauthorized',
+      'jform[url]': 'https://example.com',
+      'jform[catid]': 1,
+      'jform[state]': 1,
+    }).then(() => {
+      cy.task(
+        'queryDB',
+        "SELECT id FROM #__weblinks WHERE title = 'Test weblink unauthorized'"
+      ).should('have.length', 0);
+    });
+  });
+
+  it('cannot publish a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: 0,
+    }).then(weblink => {
+      return postTask('weblinks.publish', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT state FROM #__weblinks WHERE id = ${weblink.id}`
+        ).then(rows => {
+          expect(Number(rows[0].state)).to.equal(0);
+        });
+      });
+    });
+  });
+
+  it('cannot unpublish a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: 1,
+    }).then(weblink => {
+      return postTask('weblinks.unpublish', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT state FROM #__weblinks WHERE id = ${weblink.id}`
+        ).then(rows => {
+          expect(Number(rows[0].state)).to.equal(1);
+        });
+      });
+    });
+  });
+
+  it('cannot trash a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: 1,
+    }).then(weblink => {
+      return postTask('weblinks.trash', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT state FROM #__weblinks WHERE id = ${weblink.id}`
+        ).then(rows => {
+          expect(Number(rows[0].state)).to.equal(1);
+        });
+      });
+    });
+  });
+
+  it('cannot delete a weblink using a direct POST request', () => {
+    cy.db_createWeblink({
+      title: 'Test weblink',
+      state: -2,
+    }).then(weblink => {
+      return postTask('weblinks.delete', {
+        'cid[]': [weblink.id],
+      }).then(() => {
+        cy.task(
+          'queryDB',
+          `SELECT id FROM #__weblinks WHERE id = ${weblink.id}`
+        ).should('have.length', 1);
       });
     });
   });

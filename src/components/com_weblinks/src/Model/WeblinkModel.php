@@ -4,95 +4,318 @@
  * @package     Joomla.Site
  * @subpackage  com_weblinks
  *
- * @copyright   Copyright (C) 2005 - 2017 Open Source Matters, Inc. All rights reserved.
+ * @copyright   (C) 2006 Open Source Matters, Inc. <https://www.joomla.org>
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */
 
 namespace Joomla\Component\Weblinks\Site\Model;
 
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Multilanguage;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\MVC\Model\AdminModel;
+use Joomla\Database\ParameterType;
+use Joomla\Registry\Registry;
+
 // phpcs:disable PSR1.Files.SideEffects
 \defined('_JEXEC') or die;
 // phpcs:enable PSR1.Files.SideEffects
 
-use Joomla\CMS\Application\ApplicationHelper;
-use Joomla\CMS\Factory;
-use Joomla\CMS\Form\Form;
-use Joomla\CMS\Helper\TagsHelper;
-use Joomla\CMS\Language\Associations;
-use Joomla\CMS\Language\LanguageHelper;
-use Joomla\CMS\MVC\Model\AdminModel;
-use Joomla\CMS\Versioning\VersionableModelTrait;
-use Joomla\Component\Categories\Administrator\Helper\CategoriesHelper;
-use Joomla\Registry\Registry;
-use Joomla\String\StringHelper;
-
 /**
- * Weblinks Component Model for a Weblink record
- *
- * @since  5.1.0
+ * Weblinks Component Weblink Model
  */
 class WeblinkModel extends AdminModel
 {
-    use VersionableModelTrait;
+    /**
+     * Model context string.
+     *
+     * @var string
+     */
+    protected $_context = 'com_weblinks.weblink';
 
     /**
-     * The type alias for this content type.
+     * Method to auto-populate the model state.
      *
-     * @var    string
-     * @since  5.1.0
+     * Note. Calling getState in this method will result in recursion.
+     *
+     * @return void
      */
-    public $typeAlias = 'com_weblinks.weblink';
-
-    /**
-     * The context used for the associations table
-     *
-     * @var    string
-     * @since  5.1.0
-     */
-    protected $associationsContext = 'com_weblinks.item';
-
-    /**
-     * The prefix to use with controller messages.
-     *
-     * @var    string
-     * @since  5.1.0
-     */
-    protected $text_prefix = 'COM_WEBLINKS';
-
-    /**
-     * Method to test whether a record can be deleted.
-     *
-     * @param   object  $record  A record object.
-     *
-     * @return  boolean  True if allowed to delete the record. Defaults to the permission for the component.
-     *
-     * @since  5.1.0
-     */
-    protected function canDelete($record)
+    protected function populateState()
     {
-        if (empty($record->id) || $record->state != -2) {
-            return false;
+        $app = Factory::getApplication();
+
+        $pk = $app->getInput()->getInt('id');
+        $this->setState('weblink.id', $pk);
+
+        $params = $app->getParams();
+        $this->setState('params', $params);
+
+        $user  = $this->getCurrentUser();
+        $asset = empty($pk) ? 'com_weblinks' : 'com_weblinks.weblink.' . $pk;
+
+        if ((!$user->authorise('core.edit.state', $asset)) && (!$user->authorise('core.edit', $asset))) {
+            // In com_weblinks lo stato pubblicato è tipicamente 1 e archiviato 2
+            $this->setState('filter.published', 1);
+            $this->setState('filter.archived', 2);
         }
 
-        return $this->getCurrentUser()->authorise('core.delete', 'com_weblinks.category.' . (int) $record->catid);
+        $this->setState('filter.language', Multilanguage::isEnabled());
     }
 
     /**
-     * Method to test whether a record can be deleted.
+     * Method to get weblink data.
      *
-     * @param   object  $record  A record object.
+     * @param   integer  $pk  The id of the weblink.
      *
-     * @return  boolean  True if allowed to change the state of the record. Defaults to the permission for the component.
-     *
-     * @since  5.1.0
+     * @return  object|boolean  Item data object on success, boolean false on failure.
      */
-    protected function canEditState($record)
+    public function getItem($pk = null)
     {
-        if (!empty($record->catid)) {
-            return $this->getCurrentUser()->authorise('core.edit.state', 'com_weblinks.category.' . (int) $record->catid);
+        $user = $this->getCurrentUser();
+        $pk   = (int) ($pk ?: $this->getState('weblink.id'));
+
+        if ($this->_item === null) {
+            $this->_item = [];
         }
 
-        return parent::canEditState($record);
+        if (!isset($this->_item[$pk])) {
+            try {
+                $db    = $this->getDatabase();
+                $query = $db->createQuery();
+
+                $query->select(
+                    $this->getState(
+                        'item.select',
+                        [
+                            $db->quoteName('a.id'),
+                            $db->quoteName('a.catid'),
+                            $db->quoteName('a.title'),
+                            $db->quoteName('a.alias'),
+                            $db->quoteName('a.url'),
+                            $db->quoteName('a.description'),
+                            $db->quoteName('a.state'),
+                            $db->quoteName('a.checked_out'),
+                            $db->quoteName('a.checked_out_time'),
+                            $db->quoteName('a.ordering'),
+                            $db->quoteName('a.params'),
+                            $db->quoteName('a.hits'),
+                            $db->quoteName('a.language'),
+                            $db->quoteName('a.publish_up'),
+                            $db->quoteName('a.publish_down'),
+                            $db->quoteName('a.created'),
+                            $db->quoteName('a.created_by'),
+                            $db->quoteName('a.modified'),
+                            $db->quoteName('a.modified_by'),
+                            $db->quoteName('a.access'),
+                            $db->quoteName('a.images'),
+                        ]
+                    )
+                )
+                    ->select(
+                        [
+                            $db->quoteName('c.title', 'category_title'),
+                            $db->quoteName('c.alias', 'category_alias'),
+                            $db->quoteName('c.access', 'category_access'),
+                            $db->quoteName('c.published', 'category_published'),
+                            $db->quoteName('c.language', 'category_language'),
+                        ]
+                    )
+                    ->from($db->quoteName('#__weblinks', 'a'))
+                    ->join(
+                        'INNER',
+                        $db->quoteName('#__categories', 'c'),
+                        $db->quoteName('c.id') . ' = ' . $db->quoteName('a.catid')
+                    )
+                    ->where(
+                        [
+                            $db->quoteName('a.id') . ' = :pk',
+                            $db->quoteName('c.published') . ' > 0',
+                        ]
+                    )
+                    ->bind(':pk', $pk, ParameterType::INTEGER);
+
+                // Filtro lingua (default true se chiamato senza populateState)
+                $filterLang = $this->getState('filter.language');
+                if ($filterLang === null || $filterLang) {
+                    $query->whereIn(
+                        $db->quoteName('a.language'),
+                        [Factory::getLanguage()->getTag(), '*'],
+                        ParameterType::STRING
+                    );
+                }
+
+                // Filtro date di pubblicazione (publish_up / publish_down) se l'utente non può modificare/gestire stato
+                $canManage = $user->authorise('core.edit.state', 'com_weblinks.weblink.' . $pk)
+                    || $user->authorise('core.edit', 'com_weblinks.weblink.' . $pk);
+
+                if (!$canManage) {
+                    $nowDate = Factory::getDate()->toSql();
+
+                    $query->extendWhere(
+                        'AND',
+                        [
+                            $db->quoteName('a.publish_up') . ' IS NULL',
+                            $db->quoteName('a.publish_up') . ' <= :publishUp',
+                        ],
+                        'OR'
+                    )
+                        ->extendWhere(
+                            'AND',
+                            [
+                                $db->quoteName('a.publish_down') . ' IS NULL',
+                                $db->quoteName('a.publish_down') . ' >= :publishDown',
+                            ],
+                            'OR'
+                        )
+                        ->bind([':publishUp', ':publishDown'], $nowDate);
+                }
+
+                // Filtro stato: se non impostato (es. chiamata diretta senza populateState), default solo pubblicati (1)
+                $published = $this->getState('filter.published');
+                if ($published === null && !$canManage) {
+                    $published = 1;
+                }
+
+                $archived = $this->getState('filter.archived');
+
+                if (is_numeric($published)) {
+                    $states = [(int) $published];
+                    if (is_numeric($archived)) {
+                        $states[] = (int) $archived;
+                    }
+
+                    $query->whereIn(
+                        $db->quoteName('a.state'),
+                        $states,
+                        ParameterType::INTEGER
+                    );
+                }
+
+                $db->setQuery($query);
+                $data = $db->loadObject();
+
+                if (empty($data)) {
+                    throw new \Exception(Text::_('COM_WEBLINKS_ERROR_WEBLINK_NOT_FOUND'), 404);
+                }
+
+                if (is_numeric($published)) {
+                    $allowedStates = [(int) $published];
+                    if (is_numeric($archived)) {
+                        $allowedStates[] = (int) $archived;
+                    }
+
+                    if (!\in_array((int) $data->state, $allowedStates, true)) {
+                        throw new \Exception(Text::_('COM_WEBLINKS_ERROR_WEBLINK_NOT_FOUND'), 404);
+                    }
+                }
+
+                // Parametri del weblink dal DB (prima di sovrascrivere $data->params con l'oggetto Registry)
+                $rawItemParams = $data->params ?? '';
+                $itemParams    = $rawItemParams instanceof Registry
+                    ? $rawItemParams
+                    : new Registry((string) $rawItemParams);
+
+                // Parametri di stato / menu / globali (sempre un Registry valido prima di clone)
+                $stateParams = $this->getState('params');
+
+                if ($stateParams instanceof Registry) {
+                    $data->params = clone $stateParams;
+                } elseif (!empty($stateParams)) {
+                    $data->params = new Registry((string) $stateParams);
+                } else {
+                    $data->params = clone ComponentHelper::getParams('com_weblinks', true);
+                }
+
+                $globalParams = ComponentHelper::getParams('com_weblinks', true);
+
+                foreach ($data->params->toArray() as $key => $value) {
+                    if ($value === 'use_weblink') {
+                        $data->params->set($key, $itemParams->get($key, $globalParams->get($key)));
+                    }
+                }
+
+                $data->params->merge($itemParams);
+
+                // Permessi di visualizzazione (access weblink + access categoria)
+                $groups = $user->getAuthorisedViewLevels();
+
+                if ($data->catid == 0 || $data->category_access === null) {
+                    $canView = \in_array($data->access, $groups);
+                } else {
+                    $canView = \in_array($data->access, $groups)
+                        && \in_array($data->category_access, $groups);
+                }
+
+                $data->params->set('access-view', $canView);
+
+                if (!$canView && !$canManage) {
+                    throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+                }
+
+                $this->_item[$pk] = $data;
+            } catch (\Exception $e) {
+                if ($e->getCode() == 404 || $e->getCode() == 403) {
+                    throw $e;
+                }
+
+                $this->setError($e);
+                $this->_item[$pk] = false;
+            }
+        }
+
+        return $this->_item[$pk];
+    }
+
+    /**
+     * Cleans the cache of com_weblinks and related modules.
+     *
+     * @param   string  $group  Cache group name.
+     *
+     * @return  void
+     */
+    protected function cleanCache($group = null)
+    {
+        parent::cleanCache('com_weblinks');
+        parent::cleanCache('mod_weblinks');
+    }
+
+    /**
+     * Increment the hit counter for the weblink.
+     *
+     * @param   integer  $pk  Optional primary key of the weblink to increment.
+     *
+     * @return  boolean  True if successful; false otherwise and internal error set.
+     */
+    public function hit($pk = 0)
+    {
+        $input    = Factory::getApplication()->getInput();
+        $hitcount = $input->getInt('hitcount', 1);
+
+        if ($hitcount) {
+            $pk = (!empty($pk)) ? $pk : (int) $this->getState('weblink.id');
+
+            if ($pk > 0) {
+                $db    = $this->getDatabase();
+                $query = $db->createQuery()
+                    ->update($db->quoteName('#__weblinks'))
+                    ->set($db->quoteName('hits') . ' = ' . $db->quoteName('hits') . ' + 1')
+                    ->where($db->quoteName('id') . ' = :pk')
+                    ->bind(':pk', $pk, ParameterType::INTEGER);
+
+                $db->setQuery($query);
+
+                try {
+                    $db->execute();
+                } catch (\RuntimeException $e) {
+                    $this->setError($e);
+
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -141,288 +364,5 @@ class WeblinkModel extends AdminModel
         }
 
         return $form;
-    }
-
-    /**
-     * Method to get the data that should be injected in the form.
-     *
-     * @return  array  The default data is an empty array.
-     *
-     * @since  5.1.0
-     */
-    protected function loadFormData()
-    {
-        $app = Factory::getApplication();
-
-        // Check the session for previously entered form data.
-        $data = $app->getUserState('com_weblinks.edit.weblink.data', []);
-
-        if (empty($data)) {
-            $data = $this->getItem();
-
-            // Prime some default values.
-            if ($this->getState('weblink.id') == 0) {
-                $data->catid = $app->getInput()->get('catid', $app->getUserState('com_weblinks.weblinks.filter.category_id'), 'int');
-            }
-        }
-
-        $this->preprocessData('com_weblinks.weblink', $data);
-
-        return $data;
-    }
-
-    /**
-     * Method to get a single record.
-     *
-     * @param   integer  $pk  The id of the primary key.
-     *
-     * @return  mixed  Object on success, false on failure.
-     *
-     * @since  5.1.0
-     */
-    public function getItem($pk = null)
-    {
-        if ($item = parent::getItem($pk)) {
-            // Convert the metadata field to an array.
-            $registry       = new Registry($item->metadata ?? '');
-            $item->metadata = $registry->toArray();
-
-            // Convert the images field to an array.
-            $registry     = new Registry($item->images ?? '');
-            $item->images = $registry->toArray();
-
-            // Load associated web links items
-            $assoc = Associations::isEnabled();
-
-            if ($assoc) {
-                $item->associations = [];
-
-                if ($item->id != null) {
-                    $associations = Associations::getAssociations('com_weblinks', '#__weblinks', 'com_weblinks.item', $item->id);
-
-                    foreach ($associations as $tag => $association) {
-                        $item->associations[$tag] = $association->id;
-                    }
-                }
-            }
-
-            if (!empty($item->id)) {
-                $item->tags = new TagsHelper();
-                $item->tags->getTagIds($item->id, 'com_weblinks.weblink');
-                $item->metadata['tags'] = $item->tags;
-            }
-        }
-
-        return $item;
-    }
-
-    /**
-     * Prepare and sanitise the table data prior to saving.
-     *
-     * @param   \Joomla\CMS\Table\Table  $table  A reference to a JTable object.
-     *
-     * @return  void
-     *
-     * @since  5.1.0
-     */
-    protected function prepareTable($table)
-    {
-        $date = Factory::getDate();
-        $user = $this->getCurrentUser();
-
-        $table->title = htmlspecialchars_decode($table->title, ENT_QUOTES);
-        $table->alias = ApplicationHelper::stringURLSafe($table->alias);
-
-        if (empty($table->alias)) {
-            $table->alias = ApplicationHelper::stringURLSafe($table->title);
-        }
-
-        if (empty($table->id)) {
-            // Set the values
-
-            // Set ordering to the last item if not set
-            if (empty($table->ordering)) {
-                $db    = $this->getDatabase();
-                $query = $db->createQuery()
-                    ->select('MAX(ordering)')
-                    ->from($db->quoteName('#__weblinks'));
-
-                $db->setQuery($query);
-                $max = $db->loadResult();
-
-                $table->ordering = $max + 1;
-            }
-        } else {
-            // Set the values
-            $table->modified    = $date->toSql();
-            $table->modified_by = $user->id;
-        }
-
-        // Increment the weblink version number.
-        $table->version++;
-    }
-
-    /**
-     * A protected method to get a set of ordering conditions.
-     *
-     * @param   \Joomla\CMS\Table\Table  $table  A JTable object.
-     *
-     * @return  array  An array of conditions to add to ordering queries.
-     *
-     * @since  5.1.0
-     */
-    protected function getReorderConditions($table)
-    {
-        $condition   = [];
-        $condition[] = $this->getDatabase()->quoteName('catid') . ' = ' . (int) $table->catid;
-
-        return $condition;
-    }
-
-    /**
-     * Method to save the form data.
-     *
-     * @param   array  $data  The form data.
-     *
-     * @return  boolean  True on success.
-     *
-     * @since  5.1.0
-     */
-    public function save($data)
-    {
-        // Cast catid to integer for comparison
-        $catid = (int) $data['catid'];
-
-        // Check if New Category exists
-        if ($catid > 0) {
-            $catid = CategoriesHelper::validateCategoryId($data['catid'], 'com_weblinks');
-        }
-
-        // Save New Category
-        if ($catid == 0 && $this->canCreateCategory()) {
-            $table              = [];
-            $table['title']     = $data['catid'];
-            $table['parent_id'] = 1;
-            $table['extension'] = 'com_weblinks';
-            $table['language']  = $data['language'];
-            $table['published'] = 1;
-
-            // Create new category and get catid back
-            $data['catid'] = CategoriesHelper::createCategory($table);
-        }
-
-        // Alter the title for save as copy
-        if ($this->getState('task') === 'save2copy') {
-            [$name, $alias] = $this->generateNewTitle($data['catid'], $data['alias'], $data['title']);
-            $data['title']  = $name;
-            $data['alias']  = $alias;
-            $data['state']  = 0;
-        }
-
-        return parent::save($data);
-    }
-
-    /**
-     * Method to change the title & alias.
-     *
-     * @param   integer  $category_id  The id of the parent.
-     * @param   string   $alias        The alias.
-     * @param   string   $name         The title.
-     *
-     * @return  array  Contains the modified title and alias.
-     *
-     * @since  5.1.0
-     */
-    protected function generateNewTitle($category_id, $alias, $name)
-    {
-        // Alter the title & alias
-        $table = $this->getTable();
-
-        while ($table->load(['alias' => $alias, 'catid' => $category_id])) {
-            if ($name == $table->title) {
-                $name = StringHelper::increment($name);
-            }
-
-            $alias = StringHelper::increment($alias, 'dash');
-        }
-
-        return [$name, $alias];
-    }
-
-    /**
-     * Allows preprocessing of the JForm object.
-     *
-     * @param   \JForm  $form   The form object
-     * @param   array   $data   The data to be merged into the form object
-     * @param   string  $group  The plugin group to be executed
-     *
-     * @return  void
-     *
-     * @since  5.1.0
-     */
-    protected function preprocessForm(Form $form, $data, $group = 'content')
-    {
-        if ($this->canCreateCategory()) {
-            $form->setFieldAttribute('catid', 'allowAdd', 'true');
-        }
-
-        // Association weblinks items
-        if (Associations::isEnabled()) {
-            $languages = LanguageHelper::getContentLanguages(false, false, null, 'ordering', 'asc');
-
-            if (\count($languages) > 1) {
-                $addform = new \SimpleXMLElement('<form />');
-                $fields  = $addform->addChild('fields');
-                $fields->addAttribute('name', 'associations');
-                $fieldset = $fields->addChild('fieldset');
-                $fieldset->addAttribute('name', 'item_associations');
-
-                foreach ($languages as $language) {
-                    $field = $fieldset->addChild('field');
-                    $field->addAttribute('name', $language->lang_code);
-                    $field->addAttribute('type', 'modal_weblink');
-                    $field->addAttribute('language', $language->lang_code);
-                    $field->addAttribute('label', $language->title);
-                    $field->addAttribute('translate_label', 'false');
-                    $field->addAttribute('select', 'true');
-                    $field->addAttribute('new', 'true');
-                    $field->addAttribute('edit', 'true');
-                    $field->addAttribute('clear', 'true');
-                    $field->addAttribute('addfieldprefix', 'Joomla\\Component\\Weblinks\\Administrator\\Field');
-                }
-
-                $form->load($addform, false);
-            }
-        }
-
-        parent::preprocessForm($form, $data, $group);
-    }
-
-    /**
-     * Is the user allowed to create an on the fly category?
-     *
-     * @return  bool
-     *
-     * @since  5.1.0
-     */
-    private function canCreateCategory()
-    {
-        return $this->getCurrentUser()->authorise('core.create', 'com_weblinks');
-    }
-
-    /**
-     * Method to increment the hit counter for the weblink
-     *
-     * @param   integer  $pk  Optional ID of the weblink.
-     *
-     * @return  boolean  True on success
-     */
-    public function hit($pk = null)
-    {
-        if (empty($pk)) {
-            $pk = $this->getState('weblink.id');
-        }
-
-        return $this->getTable('Weblink')->hit($pk);
     }
 }

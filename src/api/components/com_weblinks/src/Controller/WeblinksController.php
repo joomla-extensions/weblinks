@@ -10,9 +10,13 @@
 
 namespace Joomla\Component\Weblinks\Api\Controller;
 
+use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\InputFilter;
 use Joomla\CMS\MVC\Controller\ApiController;
+use Joomla\CMS\Router\Exception\RouteNotFoundException;
 use Joomla\Component\Fields\Administrator\Helper\FieldsHelper;
+use Joomla\Database\DatabaseInterface;
+use Joomla\Database\ParameterType;
 
 // phpcs:disable PSR1.Files.SideEffects
 \defined('_JEXEC') or die;
@@ -40,6 +44,26 @@ class WeblinksController extends ApiController
      * @since  5.1.0
      */
     protected $default_view = 'weblinks';
+
+    /**
+     * Display a single link, restricting public access to viewable links.
+     *
+     * @param   integer|null  $id  The primary key of the item
+     *
+     * @return  static
+     *
+     * @since   5.1.0
+     */
+    public function displayItem($id = null)
+    {
+        if ($this->app->getIdentity()->guest) {
+            $id = $id ?? $this->input->get('id', 0, 'int');
+
+            $this->assertPubliclyViewable((int) $id);
+        }
+
+        return parent::displayItem($id);
+    }
 
     /**
      * Method to save a record.
@@ -100,6 +124,13 @@ class WeblinksController extends ApiController
             $this->modelState->set('filter.language', $filter->clean($apiFilterInfo['language'], 'STRING'));
         }
 
+        if ($this->app->getIdentity()->guest) {
+            $this->modelState->set('filter.require_published', true);
+            $this->modelState->set('filter.publish_date', true);
+            $this->modelState->set('filter.category_published', 1);
+            $this->modelState->set('filter.category_access', $this->app->getIdentity()->getAuthorisedViewLevels());
+        }
+
         $apiListInfo = $this->input->get('list', [], 'array');
 
         if (\array_key_exists('ordering', $apiListInfo)) {
@@ -111,5 +142,62 @@ class WeblinksController extends ApiController
         }
 
         return parent::displayList();
+    }
+
+    /**
+     * Ensure an anonymous request only reads a currently published and viewable link.
+     *
+     * @param   integer  $id  The primary key of the item
+     *
+     * @return  void
+     *
+     * @throws  RouteNotFoundException
+     *
+     * @since   5.1.0
+     */
+    private function assertPubliclyViewable(int $id): void
+    {
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+
+        $query = $db->createQuery()
+            ->select(
+                [
+                    $db->quoteName('a.state'),
+                    $db->quoteName('a.access'),
+                    $db->quoteName('a.publish_up'),
+                    $db->quoteName('a.publish_down'),
+                    $db->quoteName('c.published', 'category_published'),
+                    $db->quoteName('c.access', 'category_access'),
+                ]
+            )
+            ->from($db->quoteName('#__weblinks', 'a'))
+            ->join(
+                'INNER',
+                $db->quoteName('#__categories', 'c'),
+                $db->quoteName('c.id') . ' = ' . $db->quoteName('a.catid')
+            )
+            ->where($db->quoteName('a.id') . ' = :id')
+            ->bind(':id', $id, ParameterType::INTEGER);
+
+        $db->setQuery($query);
+        $item = $db->loadObject();
+
+        if (!$item) {
+            throw new RouteNotFoundException('Item does not exist');
+        }
+
+        $nowDate    = Factory::getDate()->toSql();
+        $viewLevels = $this->app->getIdentity()->getAuthorisedViewLevels();
+
+        if (
+            (int) $item->state !== 1
+            || (int) $item->category_published !== 1
+            || !\in_array((int) $item->access, $viewLevels, true)
+            || !\in_array((int) $item->category_access, $viewLevels, true)
+            || ($item->publish_up !== null && $item->publish_up > $nowDate)
+            || ($item->publish_down !== null && $item->publish_down < $nowDate)
+        ) {
+            throw new RouteNotFoundException('Item does not exist');
+        }
     }
 }
