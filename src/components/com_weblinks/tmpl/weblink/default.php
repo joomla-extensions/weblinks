@@ -17,6 +17,9 @@ use Joomla\CMS\Layout\LayoutHelper;
 use Joomla\CMS\String\PunycodeHelper;
 
 $weblinkUrl = PunycodeHelper::urlToUTF8($this->item->url);
+$weblinkScheme = strtolower((string) parse_url($weblinkUrl, PHP_URL_SCHEME));
+$safeWeblinkSchemes = ['http', 'https', 'ftp', 'ftps', 'mailto', 'tel'];
+$isSafeWeblinkUrl = \in_array($weblinkScheme, $safeWeblinkSchemes, true);
 $user      = Factory::getApplication()->getIdentity();
 $canEdit = $user->authorise('core.edit', 'com_weblinks.category.' . $this->item->catid);
 if (!$canEdit) {
@@ -51,9 +54,13 @@ if (!$canEdit) {
 
     <div itemprop="articleBody">
        <div class="p-3">
-            <a href="<?php echo $weblinkUrl; ?>" target="_blank" rel="<?php echo $this->params->get('follow', 'nofollow'); ?>" itemprop="url">
-                <?php echo $weblinkUrl; ?>
-          </a>
+            <?php if ($isSafeWeblinkUrl) : ?>
+                <a href="<?php echo $this->escape($weblinkUrl); ?>" target="_blank" rel="<?php echo $this->escape($this->params->get('follow', 'nofollow')); ?>" itemprop="url">
+                    <?php echo $this->escape($weblinkUrl); ?>
+                </a>
+            <?php else : ?>
+                <?php echo $this->escape($weblinkUrl); ?>
+            <?php endif; ?>
        </div>
 
         <?php if ($this->params->get('show_tags', 1) && !empty($this->item->tags->itemTags)) :
