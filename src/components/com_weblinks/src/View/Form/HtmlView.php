@@ -17,6 +17,7 @@ namespace Joomla\Component\Weblinks\Site\View\Form;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
+use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\CMS\User\User;
 use Joomla\Component\Weblinks\Site\Model\FormModel;
 
@@ -70,6 +71,15 @@ class HtmlView extends BaseHtmlView
     protected $user;
 
     /**
+     * Should we show a captcha form for the submission of the weblink?
+     *
+     * @var    boolean
+     *
+     * @since  5.3.0
+     */
+    protected $captchaEnabled = false;
+
+    /**
      * Display the view.
      *
      * @param   string  $tpl  The name of the template file to parse; automatically searches through the template paths.
@@ -120,6 +130,15 @@ class HtmlView extends BaseHtmlView
 
         $this->params = $params;
         $this->user   = $user;
+
+        $captchaSet = $params->get('captcha', Factory::getApplication()->get('captcha', '0'));
+
+        foreach (PluginHelper::getPlugin('captcha') as $plugin) {
+            if ($captchaSet === $plugin->name) {
+                $this->captchaEnabled = true;
+                break;
+            }
+        }
 
         $this->prepareDocument();
 
