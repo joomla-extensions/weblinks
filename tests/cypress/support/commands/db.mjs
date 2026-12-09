@@ -740,3 +740,19 @@ Cypress.Commands.add('db_createSchedulerTask', (taskData) => {
       return task;
     });
 });
+
+/**
+ * Delete a category item in the database with the given title.
+ *
+ * @param {Object} categoryTitle The category title to delete
+ *
+ */
+Cypress.Commands.add('db_deleteCategory', (categoryTitle) => {
+  cy.task('queryDB', `SELECT lft, rgt, (rgt - lft) +1 AS width FROM #__categories WHERE title = '${categoryTitle.title}'`).then((record) => {
+    if (record.length > 0) {
+      cy.task('queryDB', `DELETE FROM #__categories WHERE lft BETWEEN '${record[0].lft}' AND '${record[0].rgt}'`)
+        .then(() => cy.task('queryDB', `UPDATE #__categories SET lft = lft - '${record[0].width}' WHERE lft > '${record[0].rgt}'`))
+        .then(() => cy.task('queryDB', `UPDATE #__categories SET rgt = rgt - '${record[0].width}' WHERE rgt > '${record[0].rgt}'`));
+    }
+  });
+});
