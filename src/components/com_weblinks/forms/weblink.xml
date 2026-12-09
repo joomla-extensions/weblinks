@@ -214,6 +214,14 @@
 			type="text"
 			label="JFIELD_XREFERENCE_LABEL"
 		/>
+
+		<field
+			name="captcha"
+			type="captcha"
+			label="COM_WEBLINKS_CAPTCHA_LABEL"
+			validate="captcha"
+			namespace="weblink"
+		/>
 	</fieldset>
 
 	<fields
@@ -386,14 +394,5 @@
 				label="JFIELD_META_RIGHTS_LABEL"
 			/>
 		</fieldset>
-	</fields>
-	<fieldset name="captcha">
-		<field
-			name="captcha"
-			type="captcha"
-			label="COM_WEBLINKS_CAPTCHA_LABEL"
-			validate="captcha"
-			namespace="weblink"
-		/>
-	</fieldset>
+	</fields>		
 </form>
