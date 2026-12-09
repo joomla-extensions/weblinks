@@ -11,7 +11,7 @@
 	 * and closes the select frame.
 	 **/
 	window.jSelectWeblink = function (id, title, catid, object, link, lang) {
-		var hreflang = '', editor, tag;
+		var editor, linkElement;
 
 		if (!Joomla.getOptions('xtd-weblinks')) {
 			// Something went wrong
@@ -20,15 +20,16 @@
 		}
 
 		editor = Joomla.getOptions('xtd-weblinks').editor;
+		linkElement = document.createElement('a');
 
-		if (lang !== '')
-		{
-			hreflang = ' hreflang="' + lang + '"';
+		if (lang) {
+			linkElement.setAttribute('hreflang', lang);
 		}
 
-		tag = '<a' + hreflang + ' href="' + link + '">' + title + '</a>';
+		linkElement.setAttribute('href', link);
+		linkElement.textContent = title;
 
-		window.parent.Joomla.editors.instances[editor].replaceSelection(tag);
+		window.parent.Joomla.editors.instances[editor].replaceSelection(linkElement.outerHTML);
 		window.parent.Joomla.Modal.getCurrent().close();
 	};
 
@@ -44,10 +45,10 @@
 
 				if (functionName === 'jSelectWeblink') {
 					// Used in xtd_weblinks
-					window[functionName](event.target.getAttribute('data-id'), event.target.getAttribute('data-title'), event.target.getAttribute('data-cat-id'), null, event.target.getAttribute('data-uri'), event.target.getAttribute('data-language', null));
+					window[functionName](event.target.getAttribute('data-id'), event.target.getAttribute('data-title'), event.target.getAttribute('data-cat-id'), null, event.target.getAttribute('data-uri'), event.target.getAttribute('data-language'));
 				} else {
 					// Used in com_menus
-					window.parent[functionName](event.target.getAttribute('data-id'), event.target.getAttribute('data-title'), event.target.getAttribute('data-cat-id'), null, event.target.getAttribute('data-uri'), event.target.getAttribute('data-language', null));
+					window.parent[functionName](event.target.getAttribute('data-id'), event.target.getAttribute('data-title'), event.target.getAttribute('data-cat-id'), null, event.target.getAttribute('data-uri'), event.target.getAttribute('data-language'));
 				}
 			})
 		}
