@@ -113,6 +113,15 @@ class WeblinksModel extends ListModel
 
         // List state information.
         parent::populateState($ordering, $direction);
+
+        $user = $this->getCurrentUser();
+
+        if (
+            !$user->authorise('core.edit.state', 'com_weblinks')
+            && !$user->authorise('core.edit', 'com_weblinks')
+        ) {
+            $this->setState('filter.published', 1);
+        }
     }
 
     /**
@@ -204,14 +213,31 @@ class WeblinksModel extends ListModel
             $query->whereIn($db->quoteName('a.access'), $user->getAuthorisedViewLevels());
         }
 
-        // Filter by published state
+        // Filter by published state.
+        $canManage = $user->authorise('core.edit.state', 'com_weblinks')
+            || $user->authorise('core.edit', 'com_weblinks');
         $published = (string) $this->getState('filter.published');
+
+        if (!$canManage) {
+            $published = '1';
+        }
 
         if (is_numeric($published)) {
             $query->where($db->quoteName('a.state') . ' = :state')
                 ->bind(':state', $published, ParameterType::INTEGER);
-        } elseif ($published === '') {
-            $query->whereIn($db->quoteName('a.state'), [0, 1]);
+        }
+
+        // Filter by start and end dates for users who cannot manage the links.
+        if (!$canManage) {
+            $nowDate = Factory::getDate()->toSql();
+            $query->where(
+                [
+                    '(' . $db->quoteName('a.publish_up') . ' IS NULL OR ' . $db->quoteName('a.publish_up') . ' <= :publish_up)',
+                    '(' . $db->quoteName('a.publish_down') . ' IS NULL OR ' . $db->quoteName('a.publish_down') . ' >= :publish_down)',
+                ]
+            )
+                ->bind(':publish_up', $nowDate)
+                ->bind(':publish_down', $nowDate);
         }
 
         // Filter by category.

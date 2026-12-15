@@ -139,6 +139,11 @@ class WeblinksModel extends ListModel
         $id .= ':' . $this->getState('filter.language');
         $id .= ':' . $this->getState('filter.tag');
         $id .= ':' . $this->getState('filter.level');
+        $id .= ':' . $this->getState('filter.require_published');
+        $id .= ':' . $this->getState('filter.publish_date');
+        $id .= ':' . $this->getState('filter.category_published');
+        $categoryAccess = $this->getState('filter.category_access');
+        $id .= ':' . (\is_array($categoryAccess) ? implode(',', $categoryAccess) : $categoryAccess);
 
         return parent::getStoreId($id);
     }
@@ -213,6 +218,35 @@ class WeblinksModel extends ListModel
             $query->bind(':state', $published, ParameterType::INTEGER);
         } elseif ($published === '') {
             $query->whereIn($db->quoteName('a.state'), [0, 1]);
+        }
+
+        if ($this->getState('filter.require_published')) {
+            $query->where($db->quoteName('a.state') . ' = 1');
+        }
+
+        if ($this->getState('filter.publish_date')) {
+            $nowDate = Factory::getDate()->toSql();
+            $query->where(
+                [
+                    '(' . $db->quoteName('a.publish_up') . ' IS NULL OR ' . $db->quoteName('a.publish_up') . ' <= :publish_up)',
+                    '(' . $db->quoteName('a.publish_down') . ' IS NULL OR ' . $db->quoteName('a.publish_down') . ' >= :publish_down)',
+                ]
+            )
+                ->bind(':publish_up', $nowDate)
+                ->bind(':publish_down', $nowDate);
+        }
+
+        $categoryPublished = $this->getState('filter.category_published');
+
+        if (is_numeric($categoryPublished)) {
+            $query->where($db->quoteName('c.published') . ' = :category_published')
+                ->bind(':category_published', $categoryPublished, ParameterType::INTEGER);
+        }
+
+        $categoryAccess = $this->getState('filter.category_access');
+
+        if (\is_array($categoryAccess)) {
+            $query->whereIn($db->quoteName('c.access'), $categoryAccess, ParameterType::INTEGER);
         }
 
         // Filter by category.
