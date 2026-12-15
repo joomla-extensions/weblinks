@@ -14,6 +14,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\InputFilter;
 use Joomla\CMS\MVC\Controller\ApiController;
 use Joomla\CMS\Router\Exception\RouteNotFoundException;
+use Joomla\CMS\User\User;
 use Joomla\Component\Fields\Administrator\Helper\FieldsHelper;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Database\ParameterType;
@@ -56,10 +57,12 @@ class WeblinksController extends ApiController
      */
     public function displayItem($id = null)
     {
-        if ($this->app->getIdentity()->guest) {
+        $user = $this->app->getIdentity();
+
+        if (!$user->authorise('core.admin')) {
             $id = $id ?? $this->input->get('id', 0, 'int');
 
-            $this->assertPubliclyViewable((int) $id);
+            $this->assertViewable((int) $id, $user);
         }
 
         return parent::displayItem($id);
@@ -124,11 +127,20 @@ class WeblinksController extends ApiController
             $this->modelState->set('filter.language', $filter->clean($apiFilterInfo['language'], 'STRING'));
         }
 
-        if ($this->app->getIdentity()->guest) {
+        $user = $this->app->getIdentity();
+
+        // Guests (public routes): only published items, within their publish dates,
+        // in a published category.
+        if ($user->guest) {
             $this->modelState->set('filter.require_published', true);
             $this->modelState->set('filter.publish_date', true);
             $this->modelState->set('filter.category_published', 1);
-            $this->modelState->set('filter.category_access', $this->app->getIdentity()->getAuthorisedViewLevels());
+        }
+
+        // Everyone except super users: respect the category view levels.
+        // (The item view levels are already handled by the model with the core.admin check.)
+        if (!$user->authorise('core.admin')) {
+            $this->modelState->set('filter.category_access', $user->getAuthorisedViewLevels());
         }
 
         $apiListInfo = $this->input->get('list', [], 'array');
@@ -147,7 +159,8 @@ class WeblinksController extends ApiController
     /**
      * Ensure an anonymous request only reads a currently published and viewable link.
      *
-     * @param   integer  $id  The primary key of the item
+     * @param   integer  $id    The primary key of the item
+     * @param   User     $user  The current user
      *
      * @return  void
      *
@@ -155,7 +168,7 @@ class WeblinksController extends ApiController
      *
      * @since   5.1.0
      */
-    private function assertPubliclyViewable(int $id): void
+    private function assertViewable(int $id, User $user): void
     {
         $db = Factory::getContainer()->get(DatabaseInterface::class);
 
@@ -187,16 +200,23 @@ class WeblinksController extends ApiController
         }
 
         $nowDate    = Factory::getDate()->toSql();
-        $viewLevels = $this->app->getIdentity()->getAuthorisedViewLevels();
+        $viewLevels = $user->getAuthorisedViewLevels();
 
-        if (
-            (int) $item->state !== 1
-            || (int) $item->category_published !== 1
-            || !\in_array((int) $item->access, $viewLevels, true)
-            || !\in_array((int) $item->category_access, $viewLevels, true)
-            || ($item->publish_up !== null && $item->publish_up > $nowDate)
-            || ($item->publish_down !== null && $item->publish_down < $nowDate)
-        ) {
+        $notViewable = !\in_array((int) $item->access, $viewLevels, true)
+            || !\in_array((int) $item->category_access, $viewLevels, true);
+
+        if ($user->guest) {
+            // Only for public routes: guests must never see unpublished items
+            $nowDate = Factory::getDate()->toSql();
+
+            $notViewable = $notViewable
+                || (int) $item->state !== 1
+                || (int) $item->category_published !== 1
+                || ($item->publish_up !== null && $item->publish_up > $nowDate)
+                || ($item->publish_down !== null && $item->publish_down < $nowDate);
+        }
+
+        if ($notViewable) {
             throw new RouteNotFoundException('Item does not exist');
         }
     }
