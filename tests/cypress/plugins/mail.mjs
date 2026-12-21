@@ -36,7 +36,7 @@ async function getMails() {
         return detailedMails;
       }
     } catch (error) {
-      console.error('Errore Mailpit:', error.message);
+      console.error('Error during email retrieval:', error.message);
     }
 
     // Aspetta 1 secondo prima del prossimo tentativo
@@ -55,7 +55,7 @@ async function clearEmails() {
       method: 'DELETE'
     });
   } catch (error) {
-    console.error('Errore durante la cancellazione:', error.message);
+    console.error('Error during email clearing:', error.message);
   }
   return null;
 }
@@ -64,7 +64,7 @@ async function clearEmails() {
  * Non serve più avviare un server SMTP manuale con Mailpit
  */
 function startMailServer() {
-  console.log('Mailpit è gestito via Docker.');
+  //console.log('Mailpit è gestito via Docker.');
   return null;
 }
 
