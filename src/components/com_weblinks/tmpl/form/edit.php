@@ -16,7 +16,6 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Associations;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Layout\LayoutHelper;
-use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\CMS\Router\Route;
 
 HTMLHelper::_('behavior.keepalive');
@@ -25,15 +24,6 @@ $assoc = Associations::isEnabled();
 // Fieldsets to not automatically render by /layouts/joomla/edit/params.php
 $this->ignore_fieldsets = ['details', 'images', 'item_associations', 'jmetadata'];
 $this->useCoreUI = true;
-
-$captchaEnabled = false;
-$captchaSet = $this->params->get('captcha', Factory::getApplication()->get('captcha', '0'));
-foreach (PluginHelper::getPlugin('captcha') as $plugin) {
-    if ($captchaSet === $plugin->name) {
-        $captchaEnabled = true;
-        break;
-    }
-}
 
 // Create shortcut to parameters.
 $params = $this->state->get('params');
@@ -120,13 +110,9 @@ $params = $this->state->get('params');
                 <?php echo HTMLHelper::_('uitab.endTab'); ?>
             <?php endif; ?>
 
-        <?php if ($captchaEnabled) :
-            ?>
-            <div class="btn-group">
+            <?php if ($this->captchaEnabled) : ?>
                 <?php echo $this->form->renderField('captcha'); ?>
-         </div>
-            <?php
-        endif; ?>
+            <?php endif; ?>
 
         <div class="mb-2">
          <button type="button" class="btn btn-primary" onclick="Joomla.submitbutton('weblink.save')">
