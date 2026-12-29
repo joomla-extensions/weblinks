@@ -115,7 +115,13 @@ $listDirn   = $this->escape($this->state->get('list.direction'));
 
                         <?php // Compute the correct link ?>
                         <?php $menuclass = 'category' . $this->pageclass_sfx; ?>
-                        <?php $link   = $item->link; ?>
+                        <?php $link = $item->link; ?>
+                        <?php $isTrackedLink = $item->params->get('count_clicks', 1) == 1; ?>
+                        <?php $linkScheme = strtolower((string) parse_url($link, PHP_URL_SCHEME)); ?>
+                        <?php $safeLinkSchemes = ['http', 'https', 'ftp', 'ftps', 'mailto', 'tel']; ?>
+                        <?php $isSafeLink = $isTrackedLink || \in_array($linkScheme, $safeLinkSchemes, true); ?>
+                        <?php $escapedLink = $this->escape($link); ?>
+                        <?php $escapedMenuClass = $this->escape($menuclass); ?>
                         <?php $width  = $item->params->get('width', 600); ?>
                         <?php $height = $item->params->get('height', 500); ?>
 
@@ -126,43 +132,46 @@ $listDirn   = $this->escape($this->state->get('list.direction'));
                         endif; ?>
 
                         <?php
-                        switch ($item->params->get('target', $this->params->get('target'))) {
-                            case 1:
-                                // Open in a new window
-                                echo '<a href="' . $link . '" target="_blank" class="' . $menuclass . '"
-                                rel="'  . $item->params->get('follow', 'nofollow') . '">'
-                                . $this->escape($item->title) . '</a>';
+                        if ($isSafeLink) {
+                            switch ($item->params->get('target', $this->params->get('target'))) {
+                                case 1:
+                                    // Open in a new window
+                                    echo '<a href="' . $escapedLink . '" target="_blank" class="' . $escapedMenuClass . '"
+                                    rel="' . $this->escape($item->params->get('follow', 'nofollow')) . '">'
+                                    . $this->escape($item->title) . '</a>';
 
-                                break;
-                            case 2:
-                                // Open in a popup window
-                                $attribs = 'toolbar=no,location=no,status=no,menubar=no,scrollbars=yes,resizable=yes,width=' . $this->escape($width) . ',height=' . $this->escape($height) . '';
-                                echo "<a href=\"$link\" onclick=\"window.open(this.href, 'targetWindow', '" . $attribs . "'); return false;\">" .
-                                    $this->escape($item->title) . '</a>';
+                                    break;
+                                case 2:
+                                    // Open in a popup window
+                                    $attribs = 'toolbar=no,location=no,status=no,menubar=no,scrollbars=yes,resizable=yes,width=' . $this->escape($width) . ',height=' . $this->escape($height) . '';
+                                    echo "<a href=\"$escapedLink\" onclick=\"window.open(this.href, 'targetWindow', '" . $attribs . "'); return false;\">"
+                                        . $this->escape($item->title) . '</a>';
 
-                                break;
-                            case 3:
-                                // Open in a modal window
-                                $modalId                   = 'weblink-item-modal-' . $item->id;
-                                $modalParams['title']      = $this->escape($item->title);
-                                $modalParams['url']        = $link;
-                                $modalParams['height']     = '100%';
-                                $modalParams['width']      = '100%';
-                                $modalParams['bodyHeight'] = 70;
-                                $modalParams['modalWidth'] = 80;
-                                echo HTMLHelper::_('bootstrap.renderModal', $modalId, $modalParams);
-                                echo '<button type="button" class="btn btn-link" data-bs-toggle="modal" data-bs-target="#' . $modalId . '">
-								  ' . $item->title . '
-								</button>';
+                                    break;
+                                case 3:
+                                    // Open in a modal window
+                                    $modalId                   = 'weblink-item-modal-' . $item->id;
+                                    $modalParams['title']      = $this->escape($item->title);
+                                    $modalParams['url']        = $escapedLink;
+                                    $modalParams['height']     = '100%';
+                                    $modalParams['width']      = '100%';
+                                    $modalParams['bodyHeight'] = 70;
+                                    $modalParams['modalWidth'] = 80;
+                                    echo HTMLHelper::_('bootstrap.renderModal', $modalId, $modalParams);
+                                    echo '<button type="button" class="btn btn-link" data-bs-toggle="modal" data-bs-target="#' . $modalId . '">'
+                                        . $this->escape($item->title) . '</button>';
 
-                                break;
-                            default:
-                                // Open in parent window
-                                echo '<a href="' . $link . '" class="' . $menuclass . '"
-                                rel="'  . $item->params->get('follow', 'nofollow') . '">'
-                                . $this->escape($item->title) . '</a>';
+                                    break;
+                                default:
+                                    // Open in parent window
+                                    echo '<a href="' . $escapedLink . '" class="' . $escapedMenuClass . '"
+                                    rel="' . $this->escape($item->params->get('follow', 'nofollow')) . '">'
+                                    . $this->escape($item->title) . '</a>';
 
-                                break;
+                                    break;
+                            }
+                        } else {
+                            echo $this->escape($item->title);
                         }
                         ?>
                             <?php if ($this->params->get('show_link_hits', 1)) :
