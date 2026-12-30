@@ -183,6 +183,6 @@
             <tag>stable</tag>
         </tags>
 		<sha512>0f2b70af5c4b4fc46407c000bbaddf3ea2dca9fcc94de1bd742197828fabc000d6b9c80e0ece773466b3399f37d6fb1281718724fef3d6ea22cfb816dfff0df4</sha512>
-		<targetplatform name="joomla" version="5\.[01234]|6\.[012]" />
+		<targetplatform name="joomla" version="5\.[01234]|6\.[0123]" />
 	</update>
 </updates>
