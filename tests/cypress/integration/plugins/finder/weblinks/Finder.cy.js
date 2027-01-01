@@ -36,6 +36,7 @@ describe('Test in backend that the Smart Search', () => {
   });
 
   it('can delete the indexed weblink items', () => {
+    cy.db_enableExtension('1', 'plg_finder_weblinks');
     // Visit the smart search page
     cy.visit('/administrator/index.php?option=com_finder&view=index');
     cy.searchForItem('Test weblink');
@@ -46,5 +47,6 @@ describe('Test in backend that the Smart Search', () => {
     cy.checkForSystemMessage('items deleted.');
     cy.contains('Test weblink').should('not.exist');
     cy.contains('Test weblink category').should('not.exist');
+    cy.db_enableExtension('0', 'plg_finder_weblinks');
   });
 });
